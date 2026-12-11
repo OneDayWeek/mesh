@@ -19,7 +19,6 @@ button,.btn,select{background:#2a1f66;color:var(--ink);border:1px solid #4b3fa0;
 button.on{background:#ffb347;color:#1a1030;border-color:#ffb347}
 input[type=file]{position:absolute;opacity:0;width:0}
 label.s{display:flex;gap:5px;align-items:center;color:var(--dim);font-size:12px}
-input[type=color]{width:30px;height:26px;border:0;padding:0;background:none}
 input[type=range]{width:80px;accent-color:var(--acc)}
 #msg{color:var(--dim);font-size:12px}
 body.hide #ui{opacity:0;pointer-events:none}
@@ -28,34 +27,27 @@ body.hide #ui{opacity:0;pointer-events:none}
 <body>
 <canvas id="c"></canvas>
 <div id="ui">
-<button id="mic">Mikrofon</button><label class="btn">Datei<input type="file" id="file"></label><button id="pp">Pause</button><button id="demoBtn">Demo</button>
+<button id="mic">Mikrofon</button><label class="btn">Datei<input type="file" id="file" accept="audio/*"></label><button id="demoBtn">Demo</button>
 <select id="mode" aria-label="Modus"><option>Mesh</option><option>Moving Heads</option><option>Tunnel</option><option>Radar</option><option>Partikel</option></select>
-<select id="pal" aria-label="Farbe"><option>Congo / Amber</option><option>Cyan / Magenta</option><option>Rot / Weiß</option><option>Grün / Gelb</option><option>UV / Pink</option><option>Lavendel / Türkis</option><option>Natriumdampf / Blau</option><option>Warmweiß / Kaltweiß</option><option>Feuer</option><option>Eis</option><option>Eigene Farben</option><option>Regenbogen-Lauf</option><option>Farbwechsel auf Beat</option></select>
-<label class="s">Eigene<input type="color" id="c1" value="#ff2a6d"><input type="color" id="c2" value="#05d9e8"></label>
+<select id="pal" aria-label="Farbe"><option>Congo / Amber</option><option>Cyan / Magenta</option><option>Rot / Weiß</option><option>Grün / Gelb</option></select>
 <label class="s">Pegel<input type="range" id="gain" min="0.3" max="3" step="0.1" value="1.3"></label>
 <label class="s">Tempo<input type="range" id="speed" min="0" max="3" step="0.1" value="1"></label>
 <button id="strobe">Blinder</button><button id="auto">Auto-Wechsel</button><button id="tap">Tap</button>
 <select id="presets" aria-label="Presets"><option value="">Presets</option></select><button id="save">Speichern</button>
 <button id="fs">Vollbild</button><span id="msg">Quelle wählen · Tasten 1–5 wechseln Modus</span>
 </div>
-<audio id="aud" loop playsinline></audio>
+<audio id="aud" loop></audio>
 <script>
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d');
-try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
 let W,H;function rs(){const d=Math.min(devicePixelRatio||1,2);W=c.width=innerWidth*d;H=c.height=innerHeight*d}addEventListener('resize',rs);rs();
-const PALS=[[[58,28,255],[255,179,71]],[[0,220,255],[255,40,200]],[[220,10,30],[255,245,235]],[[20,255,120],[255,240,60]],[[90,0,255],[255,60,170]],[[160,110,255],[0,240,210]],[[255,140,20],[20,60,255]],[[255,190,120],[190,220,255]],[[200,20,0],[255,210,40]],[[10,40,160],[230,250,255]]];
-const hsl=h=>{h=((h%360)+360)%360/60;const x=1-Math.abs(h%2-1);return[[1,x,0],[x,1,0],[0,1,x],[0,x,1],[x,0,1],[1,0,x]][Math.floor(h)%6].map(v=>Math.round(v*255))};
-const hex=s=>[1,3,5].map(i=>parseInt(s.substr(i,2),16));let bh=0;
+const PALS=[[[58,28,255],[255,179,71]],[[0,220,255],[255,40,200]],[[220,10,30],[255,245,235]],[[20,255,120],[255,240,60]]];
 const mix=(a,b,m)=>a.map((v,i)=>Math.round(v+(b[i]-v)*Math.max(0,Math.min(1,m))));
 const COLS=50,ROWS=42,HALF=25,grid=Array.from({length:ROWS},()=>new Float32Array(COLS));
 let ac,an,data,src,mes,demo=true,strobe=false,auto=false,flash=0,beats=0,lastBeat=0,bassAvg=.2,tapT=[],tapBpm=0,rings=[],parts=[];
 function ensure(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.7;data=new Uint8Array(an.frequencyBinCount)}if(ac.state==='suspended')ac.resume()}
 function connect(n,out){if(src)try{src.disconnect()}catch(e){}try{an.disconnect()}catch(e){}src=n;n.connect(an);if(out)an.connect(ac.destination)}
 $('mic').onclick=async()=>{try{ensure();const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});$('aud').pause();demo=false;connect(ac.createMediaStreamSource(s),false);$('msg').textContent='Mikrofon aktiv'}catch(e){$('msg').textContent='Kein Mikrofonzugriff – Berechtigung erlauben'}};
-$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;ensure();const a=$('aud');a.src=URL.createObjectURL(f);if(!mes)mes=ac.createMediaElementSource(a);demo=false;connect(mes,true);a.play().then(()=>$('msg').textContent=f.name).catch(()=>$('msg').textContent='Datei lässt sich nicht abspielen – MP3, M4A oder WAV nehmen')};
-['touchend','click'].forEach(ev=>document.addEventListener(ev,()=>ensure(),{passive:true}));
-$('pp').onclick=()=>{const a=$('aud');if(!a.src){$('msg').textContent='Erst über Datei einen Track wählen';return}ensure();a.paused?a.play():a.pause()};
-$('aud').onplay=()=>$('pp').textContent='Pause';$('aud').onpause=()=>$('pp').textContent='Play';
+$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;ensure();const a=$('aud');a.src=URL.createObjectURL(f);if(!mes)mes=ac.createMediaElementSource(a);demo=false;connect(mes,true);a.play();$('msg').textContent=f.name};
 $('demoBtn').onclick=()=>{demo=true;$('aud').pause();$('msg').textContent='Demo'};
 $('strobe').onclick=e=>{strobe=!strobe;e.target.classList.toggle('on',strobe)};
 $('auto').onclick=e=>{auto=!auto;e.target.classList.toggle('on',auto)};
@@ -64,11 +56,11 @@ $('fs').onclick=()=>{const d=document.documentElement;(d.requestFullscreen||d.we
 c.onclick=()=>document.body.classList.toggle('hide');
 addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='5')$('mode').selectedIndex=+e.key-1});
 let wl;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}document.addEventListener('click',()=>{if(!wl)wake()},{once:true});
-const keys=['mode','pal','gain','speed','c1','c2'];
+const keys=['mode','pal','gain','speed'];
 function loadP(){let p={};try{p=JSON.parse(localStorage.getItem('mesh-presets')||'{}')}catch(e){}const s=$('presets');s.length=1;for(const k in p){const o=new Option(k,k);s.add(o)}return p}
 let P=loadP();
-$('save').onclick=()=>{const n=(prompt('Name für das Preset?')||'').trim();if(!n)return;P[n]={};keys.forEach(k=>P[n][k]=$(k).tagName==='SELECT'?$(k).selectedIndex:$(k).value);P[n].strobe=strobe;try{localStorage.setItem('mesh-presets',JSON.stringify(P))}catch(e){}P=loadP();$('msg').textContent='Gespeichert: '+n};
-$('presets').onchange=e=>{const p=P[e.target.value];if(!p)return;keys.forEach(k=>{if(p[k]!=null)$(k).tagName==='SELECT'?$(k).selectedIndex=p[k]:$(k).value=p[k]});strobe=p.strobe;$('strobe').classList.toggle('on',strobe)};
+$('save').onclick=()=>{const n=(prompt('Name für das Preset?')||'').trim();if(!n)return;P[n]={};keys.forEach(k=>P[n][k]=$(k).type==='range'?$(k).value:$(k).selectedIndex);P[n].strobe=strobe;try{localStorage.setItem('mesh-presets',JSON.stringify(P))}catch(e){}P=loadP();$('msg').textContent='Gespeichert: '+n};
+$('presets').onchange=e=>{const p=P[e.target.value];if(!p)return;keys.forEach(k=>$(k).type==='range'?$(k).value=p[k]:$(k).selectedIndex=p[k]);strobe=p.strobe;$('strobe').classList.toggle('on',strobe)};
 function bands(t){const o=new Float32Array(HALF);if(demo||!an){const bt=tapBpm||124,ph=(t*bt/60)%1,k=Math.pow(1-ph,4);for(let i=0;i<HALF;i++)o[i]=k*(1-i/HALF)*.9+.3*(Math.sin(t*1.3+i*.4)*.5+.5)*(i/HALF);return o}
 an.getByteFrequencyData(data);const n=data.length*.6;for(let i=0;i<HALF;i++){const a=Math.floor(Math.pow(n,i/HALF)),b=Math.max(a+1,Math.floor(Math.pow(n,(i+1)/HALF)));let s=0;for(let j=a;j<b;j++)s+=data[j];o[i]=Math.pow(s/(b-a)/255,1.6)}return o}
 const ci=j=>Math.min(HALF-1,Math.floor(Math.abs(j-HALF+.5)));
@@ -88,9 +80,9 @@ const bass=b[0]+b[1];g.fillStyle=`rgba(${pal[1]},${.2+bass*.4})`;g.beginPath();g
 function particles(b,dt,pal,sp,beat){const n=beat?120:4;for(let i=0;i<n;i++){const a=Math.random()*7,v=(beat?.6:.15)*(.5+Math.random())*Math.min(W,H);parts.push({x:W/2,y:H/2,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,h:Math.random()})}
 parts=parts.filter(p=>(p.l-=dt*.5)>0).slice(-1500);const hi=b[HALF-6];for(const p of parts){p.x+=p.vx*dt*(sp+.2);p.y+=p.vy*dt*(sp+.2);p.vx*=.985;p.vy*=.985;g.fillStyle=`rgba(${mix(pal[0],pal[1],p.h)},${p.l})`;g.fillRect(p.x,p.y,W/300*(1+hi*3),W/300*(1+hi*3))}}
 let acc=0,last=performance.now();
-function frame(now){const t=now/1000,dt=Math.min(.05,(now-last)/1000);last=now;const gain=+$('gain').value,sp=+$('speed').value,pi=$('pal').selectedIndex,N=PALS.length,pal=pi<N?PALS[pi]:pi===N?[hex($('c1').value),hex($('c2').value)]:pi===N+1?[hsl(t*25*(sp+.2)),hsl(t*25*(sp+.2)+140)]:[hsl(bh),hsl(bh+150)];
+function frame(now){const t=now/1000,dt=Math.min(.05,(now-last)/1000);last=now;const gain=+$('gain').value,sp=+$('speed').value,pal=PALS[$('pal').selectedIndex];
 const b=bands(t).map(v=>Math.min(1.4,v*gain)),bass=(b[0]+b[1]+b[2])/3;bassAvg=bassAvg*.96+bass*.04;let beat=false;
-if(bass>bassAvg*1.35&&bass>.2&&t-lastBeat>.28){beat=true;lastBeat=t;beats++;bh+=47;if(strobe)flash=1;if(auto&&beats%32===0)$('mode').selectedIndex=($('mode').selectedIndex+1)%5}
+if(bass>bassAvg*1.35&&bass>.2&&t-lastBeat>.28){beat=true;lastBeat=t;beats++;if(strobe)flash=1;if(auto&&beats%32===0)$('mode').selectedIndex=($('mode').selectedIndex+1)%5}
 acc+=dt*sp*14;while(acc>=1){acc--;const r=grid.pop();for(let j=0;j<COLS;j++)r[j]=b[ci(j)];grid.unshift(r)}for(let j=0;j<COLS;j++)grid[0][j]+=(b[ci(j)]-grid[0][j])*.5;
 g.globalCompositeOperation='source-over';g.fillStyle='rgba(5,3,15,.4)';g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter';
 [()=>mesh(b,acc,pal,gain),()=>heads(b,t,pal,sp),()=>tunnel(b,dt,pal,sp,beat),()=>radar(b,t,pal,sp),()=>particles(b,dt,pal,sp,beat)][$('mode').selectedIndex]();
