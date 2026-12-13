@@ -14,13 +14,13 @@ button,.btn,select{background:#26262e;color:#eee;border:1px solid #444;border-ra
 details[open]{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}summary{cursor:pointer}#bB,#bS{touch-action:none;user-select:none;-webkit-user-select:none}button.on{background:#eee;color:#000}
 input[type=file]{position:absolute;opacity:0;width:0}
 label.s{display:flex;gap:4px;align-items:center}input[type=range]{width:74px}
-meter{width:100%;height:8px;display:block;margin-top:4px}
+#st i{display:block;height:6px;margin-top:4px;background:#8d8;width:0}
 body.hide #ui,body.hide #st{opacity:0;pointer-events:none}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="st"><b id="sec">Demo</b><meter id="m0"></meter><meter id="m1"></meter><meter id="m2"></meter></div>
+<div id="st"><b id="sec">Demo</b><i id="m0"></i><i id="m1"></i><i id="m2"></i></div>
 <div id="ui">
-<button id="mic">Mikrofon</button><label class="btn">Datei<input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg"></label><button id="sys">Systemton</button><button id="demoBtn">Demo</button>
+<button id="mic">Mikrofon</button><label class="btn">Datei<input type="file" id="file"></label><button id="sys">Systemton</button><button id="demoBtn">Demo</button>
 <select id="mode" aria-label="Modus"><option>Mesh Grid</option><option>Dot Grid</option><option>Ringe</option><option>Moving Heads</option><option>Tunnel</option><option>Radar</option><option>Partikel</option><option>Spiro</option><option>Hyperraum</option><option>Waben</option><option>Laser</option><option>Wellen</option></select>
 <select id="pal" aria-label="Farbe"><option>Congo / Amber</option><option>Cyan / Magenta</option><option>Rot / Weiß</option><option>Grün / Gelb</option><option>Sunset</option><option>Ozean</option><option>Vaporwave</option><option>Feuer</option><option>Eis</option><option>UV</option><option>Bonbon</option><option>Weiß</option><option>Regenbogen</option></select>
 <details><summary>Regler</summary><label class="s">Bass<input type="range" id="g0" min="0" max="2" step=".05" value="1"></label>
@@ -44,11 +44,19 @@ const clamp=v=>Math.max(0,Math.min(1,v));
 // Audio
 let ac,an,data,src,mes,stream,demo=true,auto=false,flash=0;
 function ensure(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.35;an.minDecibels=-90;an.maxDecibels=-10;data=new Uint8Array(an.frequencyBinCount)}ac.resume()}
-function stopSrc(){if(src)src.disconnect();src=null;if(an)an.disconnect();if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('aud').pause()}
+function stopSrc(){job++;if(src){src.disconnect();if(src.buffer)src.stop()}src=null;if(an)an.disconnect();if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('aud').pause()}
 $('mic').onclick=async()=>{try{session('play-and-record');ensure();const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});stopSrc();stream=s;src=ac.createMediaStreamSource(s);src.connect(an);demo=false;reset();$('msg').textContent='Mikrofon aktiv'}catch(e){$('msg').textContent='Kein Mikrofonzugriff, bitte erlauben'}};
-$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;$('file').value='';session('playback');ensure();stopSrc();const a=$('aud');a.src=URL.createObjectURL(f);src=mes||(mes=ac.createMediaElementSource(a));src.connect(an);an.connect(ac.destination);demo=false;reset();$('msg').textContent=f.name;const fail=()=>$('msg').textContent='Abspielen fehlgeschlagen: '+(a.error?'Format nicht unterstützt (Code '+a.error.code+')':'nochmal auf die Seite tippen');a.onerror=fail;a.play().catch(e=>{fail();addEventListener('pointerdown',()=>{ac.resume();a.play()},{once:true})})};
+let job=0;
+$('file').onclick=()=>{session('playback');ensure()};
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('file').value='';session('playback');ensure();stopSrc();const id=job,msg=t=>$('msg').textContent=t;msg('Lade '+f.name+' …');
+ try{let node;
+  if(f.size<4e7){const d=await f.arrayBuffer();const audio=await new Promise((ok,no)=>ac.decodeAudioData(d,ok,no));if(id!=job)return;node=ac.createBufferSource();node.buffer=audio;node.loop=true;node.start()}
+  else{const a=$('aud');a.src=URL.createObjectURL(f);node=mes||(mes=ac.createMediaElementSource(a));await a.play()}
+  src=node;src.connect(an);an.connect(ac.destination);demo=false;reset();msg(ac.state=='running'?f.name:'Zum Starten einmal tippen')
+ }catch(e){msg('Datei lässt sich nicht lesen: '+f.name)}};
+addEventListener('pointerup',()=>{if(ac&&ac.state!='running')ac.resume()});
 function session(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
-if(!navigator.mediaDevices?.getDisplayMedia)$('sys').hidden=true;
+if(!navigator.mediaDevices?.getDisplayMedia||matchMedia('(pointer:coarse)').matches)$('sys').hidden=true;
 $('sys').onclick=async()=>{try{ensure();const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});if(!s.getAudioTracks().length){s.getTracks().forEach(t=>t.stop());$('msg').textContent='Kein Ton geteilt: Häkchen „Audio teilen“ setzen';return}stopSrc();stream=s;src=ac.createMediaStreamSource(s);src.connect(an);demo=false;reset();$('msg').textContent='Systemton aktiv'}catch(e){$('msg').textContent='Systemton nicht freigegeben'}};
 $('demoBtn').onclick=()=>{stopSrc();demo=true;reset();$('msg').textContent=''};
 function raw(t){
@@ -133,7 +141,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const a=raw(
  L=lv.map((v,i)=>clamp(v*$('g'+i).value*dim));
  g.globalCompositeOperation='source-over';g.fillStyle=`rgba(0,0,0,${1-$('trail').value})`;g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter';
  draw[$('mode').selectedIndex](a.spec,dt);
- mirror();effects(dt,now);$('sec').textContent=sec;lv.forEach((v,i)=>$('m'+i).value=v);requestAnimationFrame(frame)}
+ mirror();effects(dt,now);$('sec').textContent=sec;lv.forEach((v,i)=>$('m'+i).style.width=v*100+'%');requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 // Bedienung
 for(const [id,set] of [['mod',()=>manual=!manual],['auto',()=>auto=!auto]])$(id).onclick=e=>e.target.classList.toggle('on',set());
