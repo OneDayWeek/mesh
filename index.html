@@ -21,7 +21,7 @@ body.hide #ui,body.hide #st{opacity:0;pointer-events:none}
 <div id="st"><b id="sec">Demo</b><i id="m0"></i><i id="m1"></i><i id="m2"></i></div>
 <div id="ui">
 <button id="mic">Mikrofon</button><label class="btn">Datei<input type="file" id="file"></label><button id="sys">Systemton</button><button id="demoBtn">Demo</button>
-<select id="mode" aria-label="Modus"><option>Mesh Grid</option><option>Dot Grid</option><option>Ringe</option><option>Moving Heads</option><option>Tunnel</option><option>Radar</option><option>Partikel</option><option>Spiro</option><option>Hyperraum</option><option>Waben</option><option>Laser</option><option>Wellen</option></select>
+<select id="mode" aria-label="Modus"><option>Mesh Grid</option><option>Dot Grid</option><option>Ringe</option><option>Moving Heads</option><option>Tunnel</option><option>Radar</option><option>Partikel</option><option>Spiro</option><option>Hyperraum</option><option>Waben</option><option>Laser</option><option>Wellen</option><option>Gobos</option><option>Vortex</option></select>
 <select id="pal" aria-label="Farbe"><option>Congo / Amber</option><option>Cyan / Magenta</option><option>Rot / Weiß</option><option>Grün / Gelb</option><option>Sunset</option><option>Ozean</option><option>Vaporwave</option><option>Feuer</option><option>Eis</option><option>UV</option><option>Bonbon</option><option>Weiß</option><option>Regenbogen</option></select>
 <details><summary>Regler</summary><label class="s">Bass<input type="range" id="g0" min="0" max="2" step=".05" value="1"></label>
 <label class="s">Mitten<input type="range" id="g1" min="0" max="2" step=".05" value="1"></label>
@@ -32,7 +32,7 @@ body.hide #ui,body.hide #st{opacity:0;pointer-events:none}
 <label class="s">Bass bis Hz<input type="range" id="fb" min="80" max="300" step="10" value="150"></label>
 <label class="s">Höhen ab Hz<input type="range" id="fh" min="2500" max="8000" step="250" value="4500"></label>
 </details>
-<select id="mir" aria-label="Spiegel"><option>Kein Spiegel</option><option>Spiegel 2x</option><option>Spiegel 4x</option><option>Kaleido 6</option><option>Kaleido 8</option><option>Kaleido 12</option></select><button id="dice">Würfeln</button><label class="s">Nachziehen<input type="range" id="trail" min="0" max=".95" step=".05" value=".55"></label><select id="dfx" aria-label="Drop-Effekt"><option>Drop: nichts</option><option>Drop: Blinder</option><option>Drop: Strobe</option><option>Drop: beides</option></select><button id="bB">Blinder (B)</button><button id="bS">Strobe (S)</button><button id="mod">Moderation (M)</button><label class="s">Strobe Hz<input type="range" id="rate" min="2" max="12" step="1" value="3"></label><button id="auto">Auto-Wechsel</button>
+<select id="mir" aria-label="Spiegel"><option>Kein Spiegel</option><option>Spiegel 2x</option><option>Spiegel 4x</option><option>Kaleido 6</option><option>Kaleido 8</option><option>Kaleido 12</option></select><button id="dice">Würfeln</button><label class="s">Nachziehen<input type="range" id="trail" min="0" max=".95" step=".05" value=".55"></label><select id="dfx" aria-label="Drop-Effekt"><option>Drop: nichts</option><option>Drop: Blinder</option><option>Drop: Strobe</option><option>Drop: beides</option></select><button id="now">DROP! (D)</button><select id="ad" aria-label="Auto-Drop"><option>Auto-Drop: Erkennung</option><option>Erkennung + alle 32 Takte</option><option>Alle 16 Takte</option><option>Auto-Drop aus</option></select><label class="s">Drop-Empfindlichkeit<input type="range" id="sens" min="0" max="1" step=".05" value=".6"></label><button id="bB">Blinder (B)</button><button id="bS">Strobe (S)</button><button id="mod">Moderation (M)</button><label class="s">Strobe Hz<input type="range" id="rate" min="2" max="12" step="1" value="3"></label><button id="auto">Auto-Wechsel</button>
 <select id="presets" aria-label="Presets"></select><button id="save">Speichern</button><button id="fs">Vollbild</button><span id="msg"></span>
 </div>
 <audio id="aud" loop></audio>
@@ -68,15 +68,16 @@ function raw(t){
  const avg=(a,b)=>{let i=Math.floor(a/hz),e=Math.max(i+1,Math.ceil(b/hz)),s=0,n=e-i;for(;i<e;i++)s+=data[i];return s/n};
  return{bands:[[35,+$('fb').value],[250,2500],[+$('fh').value,14000]].map(r=>-90+avg(...r)/255*80),spec:Array.from({length:24},(_,i)=>clamp(avg(40*Math.pow(350,i/24),40*Math.pow(350,(i+1)/24))/220))}}
 // Jedes Band bekommt eigene Aussteuerung
+let ten=0,cool=0,slowE=-90,tf=null,ts=null,since=0,kicks=[],lastK=0,armK=true,saved=null;
 let pk,fl,lv=[0,0,0],rb,env,age,sec,noB,talk,hist,t,drop,speech,manual=false,held={};
-function reset(){pk=[-40,-40,-50];fl=[-60,-60,-70];rb=env=-90;age=noB=talk=t=drop=0;hist=[];speech=false;sec='Musik'}reset();
+function reset(){pk=[-40,-40,-50];fl=[-60,-60,-70];rb=env=-90;age=noB=talk=t=drop=ten=cool=since=0;slowE=-90;tf=ts=null;kicks=[];lastK=0;hist=[];speech=false;sec='Musik'}reset();
 function analyse(d,dt){
  const con=+$('con').value;
  d.forEach((db,i)=>{pk[i]=Math.max(db,pk[i]-3*dt);fl[i]=Math.min(db,fl[i]+4*dt);
   const r=Math.max(14,pk[i]-fl[i]),v=db<+$('gate').value?0:Math.pow(clamp((db-pk[i]+r)/r),con),tau=v>lv[i]?.015:[.16,.22,.08][i];
   lv[i]+=(v-lv[i])*(1-Math.exp(-dt/tau))});
  // Drop und Moderation
- const[b,m,h]=d;t+=dt;age+=dt;drop-=dt;env=Math.max(b,env-20*dt);rb=Math.max(env,rb-.3*dt);
+ const[b,m,h]=d;t+=dt;age+=dt;drop-=dt;env=Math.max(b,env-20*dt);rb=Math.max(env,rb-.15*dt);
  const bass=env>rb-10&&env>-70,quiet=Math.max(b,m)<-75;
  hist.push([t,m]);while(t-hist[0][0]>2.5)hist.shift();
  const mean=hist.reduce((a,p)=>a+p[1],0)/hist.length;let dips=0,up=true;
@@ -84,8 +85,36 @@ function analyse(d,dt){
  talk=Math.max(0,Math.min(3,talk+(!bass&&!quiet&&m>h+6&&dips>=3&&dips<=20?dt:-dt*(bass?3:.6))));
  if(talk>1.5)speech=true;if(talk<.3)speech=false;
  const mod=speech||manual;
- if(quiet||mod)noB=0;else if(!bass)noB+=dt;else{if(noB>3&&age>5){drop=1.5;if(auto)$('mode').selectedIndex=($('mode').selectedIndex+1)%draw.length}noB=0}
- sec=mod?'Moderation':quiet?'Stille':drop>0?'Drop':noB>1.5?'Break':'Musik'}
+ cool-=dt;since+=dt;slowE+=(env-slowE)*(1-Math.exp(-dt/1.5));
+ const top=(m+h)/2;if(tf==null)tf=ts=top;tf+=(top-tf)*(1-Math.exp(-dt));ts+=(top-ts)*(1-Math.exp(-dt/6));
+ const low=!bass||slowE<rb-10,rising=tf-ts>2;
+ // Takt schätzen
+ let kick=false;if(b<rb-12)armK=true;if(armK&&b>rb-7&&b>-70){kick=true;armK=false;const iv=t-lastK;lastK=t;if(iv>.3&&iv<1){kicks.push(iv);if(kicks.length>16)kicks.shift()}}
+ if(age<6||mod){slowE=env;tf=ts=top}if(age<6||quiet||mod){ten=noB=0}else{noB=bass?0:noB+dt;ten=Math.max(0,Math.min(8,ten+dt*(low||rising?(low?1:0)+(rising?.7:0):-.8)))}
+ const ad=$('ad').selectedIndex,beat=kicks.length?[...kicks].sort()[kicks.length>>1]:.48;
+ const found=ad<2&&ten>4.5-4*$('sens').value&&b>rb-6&&b-slowE>6;
+ const timed=(ad==1||ad==2)&&kick&&since>(ad==1?128:64)*beat;
+ if(age>5&&cool<=0&&!mod&&(found||timed))fire();
+ if(drop<=0&&saved){$('pal').selectedIndex=saved[0];$('mir').selectedIndex=saved[1];if(!auto)$('mode').selectedIndex=saved[2];saved=null}
+ sec=mod?'Moderation':quiet?'Stille':drop>0?'Drop':rising&&ten>1?'Build-up':noB>1.5?'Break':'Musik'}
+function fire(){const pick=a=>a[Math.random()*a.length|0];if(!saved)saved=['pal','mir','mode'].map(i=>$(i).selectedIndex);
+ drop=8;cool=12;ten=since=0;
+ $('mode').selectedIndex=pick([3,8,10,12,13].filter(i=>i!=$('mode').selectedIndex));$('pal').selectedIndex=pick([1,4,6,8,10,13]);$('mir').selectedIndex=pick([0,0,1,3,4])}
+// Gobos
+function gobo(x,y,R,type,rot,z,a){line(z,a,1.5);g.save();g.translate(x,y);g.rotate(rot);g.beginPath();
+ const poly=(n,r,step=1)=>{for(let k=0;k<=n;k++){const q=k*step/n*TAU;g.lineTo(Math.cos(q)*r,Math.sin(q)*r)}};
+ if(type==0)poly(5,R,2);else if(type==1){poly(4,R);g.rotate(Math.PI/4);poly(4,R)}else if(type==2)for(let i=1;i<4;i++){g.moveTo(R*i/3,0);poly(6,R*i/3)}
+ else if(type==3)for(let k=0;k<12;k++){const q=k/12*TAU;g.moveTo(Math.cos(q)*R*.25,Math.sin(q)*R*.25);g.lineTo(Math.cos(q+.3)*R,Math.sin(q+.3)*R)}
+ else for(let k=0;k<8;k++){const q=k/8*TAU,px=Math.cos(q)*R*.7,py=Math.sin(q)*R*.7;g.moveTo(px+R*.2,py);g.arc(px,py,R*.2,0,TAU)}
+ g.stroke();g.restore()}
+// Programmwechsel alle paar Sekunden mit weicher Überblendung
+function prog(n){const p=ph/9,i=p|0,f=clamp((p-i-.75)*4);return[i%n,(i+1)%n,f*f*(3-2*f)]}
+function gobos(){const m=Math.min(W,H),ty=(ph/7|0)%5;gobo(W/2,H/2,m*.32*size,ty,ph*.3,0,glow(0));
+ for(let i=0;i<10;i++){const z=1+i%2,a=i/10*TAU+ph*.25*(z==1?1:-1),q=m*(z==1?.38:.5);gobo(W/2+Math.cos(a)*q,H/2+Math.sin(a)*q*1.3,m*.09*size,(ty+z)%5,-ph*z,z,glow(z))}}
+function vortex(){for(let i=0;i<900;i++){const z=i%3,f=(i*.618+ph*(.03+.01*z))%1,a=(i%5)/5*TAU+f*9-ph*.6+(i%17)*.02,q=f*Math.hypot(W,H)*.55*size,w=(1+f*4)*Math.max(W,H)/500*(1+L[z]);g.fillStyle=col(z,glow(z)*clamp(f*3));g.fillRect(W/2+Math.cos(a)*q,H/2+Math.sin(a)*q,w,w)}}
+function shock(){if(drop<=0)return;const e=8-drop,m=Math.hypot(W,H)/2,a=clamp(drop/6);
+ for(let k=0;k<5;k++){const f=e*.9-k*.18;if(f>0&&f<1)gobo(W/2,H/2,f*m,2,e+k,k%3,(1-f))}
+ for(let i=0;i<150;i++){const q=i*2.39996,f=(e*(.35+(i*.618%1)*.5)+i*.137)%1;g.fillStyle=col(i%3,a*(1-f));g.fillRect(W/2+Math.cos(q)*f*m,H/2+Math.sin(q)*f*m,W/200,W/200)}}
 // Zeichnen: Helligkeit = Pegel des Bereichs, Bewegung = Songabschnitt
 let ph=0,sp=.4,size=1,dim=1,L=[0,0,0],P;
 const col=(z,a)=>`rgba(${P[z]},${clamp(a)})`,glow=z=>.05+.95*L[z];
@@ -102,10 +131,11 @@ function mesh(){const m=Math.min(W,H)*.52*size;
  const pt=(r,k)=>{const a=k/96*TAU+ph*.15,f=r/23,rr=m*(.12+f*.95)*(1+.09*Math.sin(a*6+r*.55-ph*2)*f);return[W/2+Math.cos(a)*rr,H/2+Math.sin(a)*rr*.82+Math.sin(r*.6-ph*2.4)*m*.04]};
  for(let r=0;r<24;r++){const z=r/8|0;line(z,glow(z),1+L[z]*2);g.beginPath();for(let k=0;k<=96;k++)g.lineTo(...pt(r,k));
   if(r%8<7)for(let k=0;k<96;k+=4){g.moveTo(...pt(r,k));g.lineTo(...pt(r+1,k))}g.stroke()}}
-function heads(){for(let i=0;i<12;i++){const z=[2,1,0,0,1,2][i%6],x=W*(i+.5)/12,a=Math.PI/2+Math.sin(ph*.8+(i<6?i:11-i)*.7)*(i<6?.5:-.5),len=H*1.2*size;
- const gr=g.createLinearGradient(x,0,x+Math.cos(a)*len,Math.sin(a)*len);gr.addColorStop(0,col(z,L[z]));gr.addColorStop(1,col(z,0));
- g.fillStyle=gr;g.beginPath();g.moveTo(x,0);g.lineTo(x+Math.cos(a-.06)*len,Math.sin(a-.06)*len);g.lineTo(x+Math.cos(a+.06)*len,Math.sin(a+.06)*len);g.fill();
- g.fillStyle=col(z,glow(z));g.beginPath();g.arc(x,8,W/120,0,TAU);g.fill()}}
+function heads(){const[A,B,f]=prog(4);
+ const aim=(p,i)=>{const u=(i%6-2.5)/2.5,t=ph*1.3;return[[.5+u*.45*Math.sin(t*.5),.55],[.5-u*.5+.12*Math.sin(t+i),.5+.2*Math.cos(t*.7)],[(i%6+.5)/6,.5+.35*Math.sin(t+i*.9)],[.5+.3*Math.cos(t+i*TAU/6),.5+.3*Math.sin(t+i*TAU/6)]][p]};
+ for(let i=0;i<12;i++){const low=i>5,z=[2,1,0,0,1,2][i%6],x=W*(i%6+.5)/6,y=low?H:0,p=aim(A,i),q=aim(B,i),tx=W*(p[0]+(q[0]-p[0])*f),ty=H*(low?1-(p[1]+(q[1]-p[1])*f):p[1]+(q[1]-p[1])*f),a=Math.atan2(ty-y,tx-x),len=Math.hypot(tx-x,ty-y),w=W/18*size;
+  const gr=g.createLinearGradient(x,y,tx,ty);gr.addColorStop(0,col(z,L[z]*.8));gr.addColorStop(1,col(z,L[z]*.1));g.fillStyle=gr;g.beginPath();g.moveTo(x,y);g.lineTo(tx-Math.sin(a)*w,ty+Math.cos(a)*w);g.lineTo(tx+Math.sin(a)*w,ty-Math.cos(a)*w);g.fill();
+  gobo(tx,ty,w,(i+(ph/11|0))%5,ph*(low?-1:1),z,glow(z))}}
 let pulses=[],armed=[1,1,1],gap=[0,0,0];
 function tunnel(_,dt){const m=Math.hypot(W,H)/2;
  const ring=(r,z,a,w)=>{line(z,a,w);g.beginPath();for(let k=0;k<=8;k++){const q=(k+.5)/8*TAU;g.lineTo(W/2+Math.cos(q)*r,H/2+Math.sin(q)*r)}g.stroke()};
@@ -121,26 +151,33 @@ function particles(){const m=Math.min(W,H)*.5*size;for(let i=0;i<600;i++){const 
 function spiro(){const m=Math.min(W,H)*.46*size;for(let z=0;z<3;z++)for(let n=0;n<3;n++){line(z,glow(z)*(1-n*.3),1.5);g.beginPath();for(let i=0;i<=240;i++){const t=i/240*TAU,q=m*(.35+z*.32-n*.04)*(.72+.28*Math.cos([3,5,9][z]*t+ph*(z+1)*.4+n*.3)),a=t+ph*.08*(z-1);g.lineTo(W/2+Math.cos(a)*q,H/2+Math.sin(a)*q)}g.stroke()}}
 function warp(){const m=Math.hypot(W,H)/2*size;for(let i=0;i<360;i++){const z=i%3,f=(i*.618+ph*.07)%1,a=i*2.39996,p=f*f*m,q=p*(1.08+.06*z);line(z,glow(z)*clamp(f*2.5),1+f*2);g.beginPath();g.moveTo(W/2+Math.cos(a)*p,H/2+Math.sin(a)*p);g.lineTo(W/2+Math.cos(a)*q,H/2+Math.sin(a)*q);g.stroke()}}
 function hex(){const s=Math.max(W,H)/26,dy=s*.866;for(let y=-1;y*dy<H+s;y++)for(let x=-1;x*s<W+s;x++){const px=x*s+(y&1)*s/2,py=y*dy,q=Math.hypot(px-W/2,py-H/2)/Math.min(W,H),z=q<.22?0:q<.48?1:2,w=.5+.5*Math.sin(q*14-ph*2.5+x*.3);line(z,glow(z)*(.25+.75*w),1.5);g.beginPath();for(let k=0;k<=6;k++){const a=(k+.5)/6*TAU;g.lineTo(px+Math.cos(a)*s*.5*size,py+Math.sin(a)*s*.5*size)}g.stroke()}}
-function laser(){const len=Math.hypot(W,H)*size;[[.5,1],[0,1],[1,1]].forEach(([x,y],z)=>{for(let e=0;e<(z?2:1);e++){const ox=z==0?W/2:e*W,oy=z==2?0:H,base=Math.atan2(H/2-oy,W/2-ox);for(let i=0;i<9;i++){const a=base+(i-4)*(.09+.07*Math.sin(ph*.5+z))+.3*Math.sin(ph*.4+z*2)*(e?-1:1);line(z,glow(z),1.5);g.beginPath();g.moveTo(ox,oy);g.lineTo(ox+Math.cos(a)*len,oy+Math.sin(a)*len);g.stroke()}}})}
+function laser(){const[A,B,f]=prog(5),N=48,m=Math.min(W,H);
+ const beam=(p,i)=>{const u=i/N,z=i%3,a=u*TAU,t=ph*1.4,cx=W/2,cy=H/2;switch(p){
+  case 0:return[cx,H,W*(u*1.6-.3)+Math.sin(t+z*2)*W*.25,0];
+  case 1:return[cx,cy,cx+Math.cos(a+t*.5)*m*(.45+.12*Math.sin(a*3+t))*size,cy+Math.sin(a+t*.5)*m*(.45+.12*Math.sin(a*3+t))*size];
+  case 2:{const k=(u*2+ph*.12)%1;return i%2?[0,H*k,W,H*(1-k)]:[W*k,0,W*(1-k),H]}
+  case 3:return[z==1?0:z==2?W:cx,z?0:H,W*u,cy+Math.sin(u*10+t*1.5+z)*H*.22]}
+  return[i%2*W,H,cx+Math.sin(a*3+t*.6)*W*.45,cy+Math.sin(a*2+t*.4)*H*.35]};
+ for(let i=0;i<N;i++){const p=beam(A,i),q=beam(B,i),[x,y,X,Y]=p.map((v,k)=>v+(q[k]-v)*f),z=i%3;line(z,glow(z)*.8,1.3);g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}}
 function waves(){for(let z=0;z<3;z++)for(let n=0;n<9;n++){line(z,glow(z)*(1-Math.abs(n-4)*.18),1.5);g.beginPath();for(let i=0;i<=80;i++){const x=i/80;g.lineTo(x*W,H*(.78-z*.28)+Math.sin(x*(5+z*4)+ph*(1+z*.3)+n*.22)*H*.09*size+(n-4)*H*.012*Math.sin(x*3+ph*.5))}g.stroke()}}
 function effects(dt,now){const v=$('dfx').selectedIndex,auto_=drop>0&&!held.s&&!held.b;
- const strobe=held.s||(auto_&&v>1),blind=held.b||(auto_&&(v==1||v==3)&&drop>.8);
+  const strobe=held.s||(auto_&&v>1&&drop>6),blind=held.b||(auto_&&(v==1||v==3)&&drop>7.6);
  flash=blind?1:flash*Math.exp(-dt/.3);out.globalCompositeOperation='source-over';
  if(flash>.01){out.fillStyle=`rgba(255,225,190,${flash*.85})`;out.fillRect(0,0,W,H)}
  if(strobe&&(now/1000*$('rate').value)%1<.2){out.fillStyle='#fff';out.fillRect(0,0,W,H)}}
 function mirror(){const v=$('mir').selectedIndex;out.globalCompositeOperation='source-over';out.fillStyle='#000';out.fillRect(0,0,W,H);
  if(!v)return out.drawImage(buf,0,0);
  if(v<3){for(const sx of[1,-1])for(const sy of v==2?[1,-1]:[1]){const h=v==2?H/2:H;out.save();out.translate(sx<0?W:0,sy<0?H:0);out.scale(sx,sy);out.drawImage(buf,0,0,W/2,h,0,0,W/2,h);out.restore()}return}
- const n=[6,8,12][v-3],a=TAU/n,R=Math.hypot(W,H);for(let i=0;i<n;i++){out.save();out.translate(W/2,H/2);out.rotate(i*a);out.beginPath();out.moveTo(0,0);out.arc(0,0,R,0,a+.004);out.clip();if(i&1){out.rotate(a);out.scale(1,-1)}out.drawImage(buf,-W/2,-H/2);out.restore()}}
+ const n=[6,8,12][v-3],a=TAU/n,R=Math.hypot(W,H);for(let i=0;i<n;i++){out.save();out.translate(W/2,H/2);out.rotate(i*a);out.beginPath();out.moveTo(0,0);out.arc(0,0,R,0,a+.004);out.clip();if(i&1){out.rotate(a);out.scale(1,-1)}const k=Math.max(W,H)/Math.min(W,H);out.drawImage(buf,-W*k/2,-H*k/2,W*k,H*k);out.restore()}}
 const rgb=h=>[0,8,4].map(n=>{const k=(n+h/30)%12;return Math.round(255*(.55-.45*Math.max(-1,Math.min(k-3,9-k,1))))}).join();
-const draw=[grid,dots,mesh,heads,tunnel,radar,particles,spiro,warp,hex,laser,waves];
+const draw=[grid,dots,mesh,heads,tunnel,radar,particles,spiro,warp,hex,laser,waves,gobos,vortex];
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const a=raw(now/1000);analyse(a.bands,dt);P=PALS[$('pal').selectedIndex]||[0,70,150].map(o=>rgb((now/60+o)%360));
- const look=sec=='Moderation'?[.2,1,.35]:[.8,1,1];
+ const look=sec=='Moderation'?[.2,1,.35]:sec=='Drop'?[2.2,1.15,1]:sec=='Build-up'?[.8+ten*.2,Math.max(.75,1-ten*.04),.9]:[.8,1,1];
  const k=1-Math.exp(-dt/.7);sp+=(look[0]-sp)*k;size+=(look[1]-size)*k;dim+=(look[2]-dim)*k;ph+=dt*sp*$('speed').value*2;
  L=lv.map((v,i)=>clamp(v*$('g'+i).value*dim));
  g.globalCompositeOperation='source-over';g.fillStyle=`rgba(0,0,0,${1-$('trail').value})`;g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter';
- draw[$('mode').selectedIndex](a.spec,dt);
+ draw[$('mode').selectedIndex](a.spec,dt);shock();
  mirror();effects(dt,now);$('sec').textContent=sec;lv.forEach((v,i)=>$('m'+i).style.width=v*100+'%');requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 // Bedienung
@@ -149,12 +186,13 @@ $('dice').onclick=()=>{for(const id of['mode','pal','mir'])$(id).selectedIndex=M
 for(const k of'bs'){const e=$('b'+k.toUpperCase()),off=()=>held[k]=false;e.onpointerdown=()=>held[k]=true;e.onpointerup=e.onpointerleave=e.onpointercancel=off}
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k=='b'||k=='s')held[k]=true;if(k=='m'&&!e.repeat)$('mod').click()});
 addEventListener('keyup',e=>{held[e.key.toLowerCase()]=false});addEventListener('blur',()=>held={});
+$('now').onclick=fire;addEventListener('keydown',e=>{if(e.key.toLowerCase()=='d'&&!e.repeat)fire()});
 $('fs').onclick=()=>{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d)};
 c.onclick=()=>document.body.classList.toggle('hide');
 addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='9')$('mode').selectedIndex=e.key-1});
 const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
 document.addEventListener('click',wake,{once:true});document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
-const keys=['mode','pal','g0','g1','g2','con','speed','gate','fb','fh','mir','trail','dfx','rate'];let PR={};
+const keys=['mode','pal','g0','g1','g2','con','speed','gate','fb','fh','mir','trail','dfx','rate','ad','sens'];let PR={};
 try{PR=JSON.parse(localStorage.getItem('mesh-presets'))||{}}catch(e){}
 const list=()=>$('presets').replaceChildren(new Option('Presets',''),...Object.keys(PR).map(k=>new Option(k)));list();
 $('save').onclick=()=>{const n=(prompt('Name für das Preset?')||'').trim();if(!n)return;PR[n]={};keys.forEach(k=>PR[n][k]=$(k).type=='range'?$(k).value:$(k).selectedIndex);try{localStorage.setItem('mesh-presets',JSON.stringify(PR))}catch(e){}list()};
