@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Stage – Pixelmapping & Moving Heads</title>
+<title>Mesh 3D Stage – Synced Pixelmapping & Moving Heads</title>
 <style>
   :root {
     --bg: #05030f;
-    --panel: rgba(14, 11, 28, 0.86);
+    --panel: rgba(14, 11, 28, 0.88);
     --border: rgba(255, 255, 255, 0.14);
     --text: #f2f1fa;
     --muted: #9390b0;
@@ -42,17 +42,19 @@
   #pixelmap-box span {
     font-size: 9px;
     text-transform: uppercase;
-    letter-spacing: 1px;
+    letter-spacing: 0.9px;
     color: var(--muted);
     display: flex;
     justify-content: space-between;
+    gap: 8px;
   }
   #src-canvas {
-    width: 144px;
-    height: 81px;
+    width: 160px;
+    height: 90px;
     border-radius: 6px;
     background: #000;
     display: block;
+    image-rendering: pixelated;
   }
 
   #top-controls {
@@ -101,6 +103,7 @@
     color: var(--muted);
     display: flex;
     justify-content: space-between;
+    align-items: center;
   }
   .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   button {
@@ -120,7 +123,7 @@
 
   .slider-row {
     display: grid;
-    grid-template-columns: 62px 1fr 30px;
+    grid-template-columns: 64px 1fr 30px;
     align-items: center;
     gap: 6px;
     font-size: 11px;
@@ -142,18 +145,12 @@
     cursor: pointer;
   }
   .val { font-size: 10px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-  input[type="color"] {
-    -webkit-appearance: none;
-    border: none;
-    width: 26px;
-    height: 22px;
-    background: none;
-    cursor: pointer;
-  }
-  input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; }
+  .beat-dots { display: flex; gap: 4px; }
+  .bdot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.15); }
+  .bdot.on { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
   @media (max-width: 900px) { #desk { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 540px) { #desk { grid-template-columns: 1fr; } #src-canvas { width: 112px; height: 63px; } }
+  @media (max-width: 540px) { #desk { grid-template-columns: 1fr; } #src-canvas { width: 120px; height: 68px; } }
 </style>
 </head>
 <body>
@@ -161,8 +158,8 @@
 <div id="three-wrap"></div>
 
 <div id="pixelmap-box">
-  <span>Pixelmap Input <b id="map-mode-lbl">Plasma</b></span>
-  <canvas id="src-canvas" width="160" height="90"></canvas>
+  <span>Input: <b id="sync-status" style="color:#ff2bd0">Autonom (4/4)</b></span>
+  <canvas id="src-canvas" width="80" height="45"></canvas>
 </div>
 
 <div id="top-controls">
@@ -173,54 +170,51 @@
 </div>
 
 <div id="desk">
-  <!-- 1. AUDIO & PIXELMAP-QUELLE -->
+  <!-- 1. INPUT & TAKT -->
   <div class="sec">
-    <div class="sec-head"><span>Audio & Pixelmap-Quelle</span><span id="audio-stat">Demo</span></div>
+    <div class="sec-head">
+      <span>Sync & Beat-Engine</span>
+      <div class="beat-dots" id="beat-dots">
+        <div class="bdot"></div><div class="bdot"></div><div class="bdot"></div><div class="bdot"></div>
+      </div>
+    </div>
     <div class="row">
       <button id="b-mic">Mikrofon</button>
-      <button id="b-file">Datei</button>
-      <button id="b-demo" class="active">Demo</button>
-      <input type="file" id="f-in" accept="audio/*" hidden>
+      <button id="b-demo" class="active">Auto-Beat</button>
+      <button id="b-tap">Tap BPM</button>
+      <span id="bpm-lbl" style="font-size:11px;color:var(--accent);font-weight:700;margin-left:auto;">126 BPM</span>
     </div>
-    <div class="sec-head" style="margin-top:2px;"><span>Pixelmap Generator</span></div>
+    <div class="sec-head" style="margin-top:2px;"><span>Fallback-Muster (ohne 2D-Stream)</span></div>
     <div class="row" id="gen-btns">
-      <button data-gen="0" class="active">Plasma</button>
-      <button data-gen="1">Wellen</button>
-      <button data-gen="2">Scanner</button>
-      <button data-gen="3">Matrix</button>
-      <button data-gen="4">Tunnel</button>
-    </div>
-    <div class="row" style="margin-top:2px;">
-      <input type="color" id="c1" value="#3a1cff">
-      <input type="color" id="c2" value="#ff2bd0">
-      <input type="color" id="c3" value="#3dffc8">
-      <button id="b-rand-col">🎲 Farben</button>
+      <button data-gen="0" class="active">Beat-Chase</button>
+      <button data-gen="1">Center-Burst</button>
+      <button data-gen="2">Strobe-Bars</button>
+      <button data-gen="3">Sweep</button>
     </div>
   </div>
 
-  <!-- 2. FREQUENZ-EINFLUSS -->
+  <!-- 2. FREQUENZ-REAKTIVITÄT -->
   <div class="sec">
-    <div class="sec-head"><span>Frequenz-Mapping</span></div>
-    <div class="slider-row"><span>Bass (Beam)</span><input type="range" id="s-bass" min="0" max="2.5" step="0.05" value="1.2"><span class="val" id="v-bass">1.2</span></div>
-    <div class="slider-row"><span>Mitten (Pan)</span><input type="range" id="s-mid" min="0" max="2.5" step="0.05" value="1.0"><span class="val" id="v-mid">1.0</span></div>
-    <div class="slider-row"><span>Höhen (Tilt)</span><input type="range" id="s-high" min="0" max="2.5" step="0.05" value="1.1"><span class="val" id="v-high">1.1</span></div>
-    <div class="slider-row"><span>Helligkeit</span><input type="range" id="s-dim" min="0.2" max="2.0" step="0.05" value="1.1"><span class="val" id="v-dim">1.1</span></div>
+    <div class="sec-head"><span>Rhythmus-Gewichtung</span></div>
+    <div class="slider-row"><span>Bass (Kick)</span><input type="range" id="s-bass" min="0" max="2.5" step="0.05" value="1.3"><span class="val" id="v-bass">1.3</span></div>
+    <div class="slider-row"><span>Snare/Mid</span><input type="range" id="s-mid" min="0" max="2.5" step="0.05" value="1.1"><span class="val" id="v-mid">1.1</span></div>
+    <div class="slider-row"><span>HiHat/High</span><input type="range" id="s-high" min="0" max="2.5" step="0.05" value="1.1"><span class="val" id="v-high">1.1</span></div>
+    <div class="slider-row"><span>Helligkeit</span><input type="range" id="s-dim" min="0.3" max="2.0" step="0.05" value="1.2"><span class="val" id="v-dim">1.2</span></div>
   </div>
 
-  <!-- 3. MOVING HEADS: PAN & TILT MOVES -->
+  <!-- 3. TAKTGENAUE MOVING HEADS -->
   <div class="sec">
-    <div class="sec-head"><span>Moving Heads: Pan / Tilt Moves</span></div>
+    <div class="sec-head"><span>Moving Heads (Takt-Quantisiert)</span></div>
     <div class="row" id="move-btns">
-      <button data-mv="auto" class="active">Auto-Show</button>
-      <button data-mv="fan">Fächer</button>
-      <button data-mv="wave">Welle</button>
-      <button data-mv="cross">Kreuz</button>
-      <button data-mv="circle">Kreis</button>
-      <button data-mv="flyout">Flyout</button>
+      <button data-mv="step" class="active">Beat-Step</button>
+      <button data-mv="fan">Fächer-Pump</button>
+      <button data-mv="cross">X-Cross</button>
+      <button data-mv="sym">Symmetrie</button>
+      <button data-mv="flyout">Drop-Flyout</button>
     </div>
-    <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.6" step="0.05" value="0.9"><span class="val" id="v-pan">0.9</span></div>
-    <div class="slider-row"><span>Tilt-Winkel</span><input type="range" id="s-tilt" min="-0.8" max="1.2" step="0.05" value="0.35"><span class="val" id="v-tilt">0.35</span></div>
-    <div class="slider-row"><span>Move-Tempo</span><input type="range" id="s-mspd" min="0.1" max="3.0" step="0.05" value="1.0"><span class="val" id="v-mspd">1.0</span></div>
+    <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.5" step="0.05" value="0.95"><span class="val" id="v-pan">0.95</span></div>
+    <div class="slider-row"><span>Tilt-Höhe</span><input type="range" id="s-tilt" min="-0.6" max="1.1" step="0.05" value="0.32"><span class="val" id="v-tilt">0.32</span></div>
+    <div class="slider-row"><span>Snap-Härte</span><input type="range" id="s-snap" min="0.05" max="0.6" step="0.05" value="0.22"><span class="val" id="v-snap">0.22</span></div>
   </div>
 
   <!-- 4. BÜHNE & LIVE-FX -->
@@ -234,7 +228,7 @@
       <button id="b-floor" class="fx-on">Floor-Heads</button>
     </div>
     <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.4" max="2.2" step="0.05" value="1.0"><span class="val" id="v-beam">1.0</span></div>
-    <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.1" max="1.0" step="0.05" value="0.45"><span class="val" id="v-fog">0.45</span></div>
+    <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.1" max="1.0" step="0.05" value="0.5"><span class="val" id="v-fog">0.5</span></div>
   </div>
 </div>
 
@@ -253,42 +247,47 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const st = {
   gen: 0,
-  c1: '#3a1cff',
-  c2: '#ff2bd0',
-  c3: '#3dffc8',
-  bassGain: 1.2,
-  midGain: 1.0,
+  bassGain: 1.3,
+  midGain: 1.1,
   highGain: 1.1,
-  dimmer: 1.1,
-  move: 'auto',
-  panRange: 0.9,
-  tiltBase: 0.35,
-  moveSpeed: 1.0,
+  dimmer: 1.2,
+  move: 'step',
+  panRange: 0.95,
+  tiltBase: 0.32,
+  snap: 0.22,
   beamWidth: 1.0,
-  fogOpacity: 0.45,
+  fogOpacity: 0.5,
   blinder: false,
   strobe: false,
   blackout: false,
   showWall: true,
   showFloor: true,
   autoCam: true,
+  bpm: 126,
   srcMode: 'demo'
 };
 
+// --- PIXELMAP CANVAS & BROADCAST STREAM VON INDEX.HTML ---
 const srcCanvas = document.getElementById('src-canvas');
 const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
-const SW = srcCanvas.width, SH = srcCanvas.height;
+const SW = 80, SH = 45;
+const imgBuf = sctx.createImageData(SW, SH);
 
-function hexToRgb(h) {
-  const n = parseInt(h.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-function mixHex(a, b, f) {
-  const ca = hexToRgb(a), cb = hexToRgb(b);
-  return `rgb(${Math.round(ca[0]+(cb[0]-ca[0])*f)},${Math.round(ca[1]+(cb[1]-ca[1])*f)},${Math.round(ca[2]+(cb[2]-ca[2])*f)})`;
-}
+let streamActive = false;
+let lastStreamTime = 0;
 
-let actx, analyser, freqData, micStream, audioEl;
+const ch = new BroadcastChannel('mesh_pixelmap');
+ch.onmessage = (e) => {
+  if (e.data && e.data.type === 'frame' && e.data.pixels) {
+    imgBuf.data.set(e.data.pixels);
+    sctx.putImageData(imgBuf, 0, 0);
+    streamActive = true;
+    lastStreamTime = performance.now();
+  }
+};
+
+// --- AUDIO & RHYTHMUS-DETEKTOR ---
+let actx, analyser, freqData, micStream;
 function initAudio() {
   if (!actx) {
     actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -302,113 +301,146 @@ function initAudio() {
 document.getElementById('b-mic').onclick = async () => {
   try {
     initAudio();
-    if (audioEl) audioEl.pause();
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     actx.createMediaStreamSource(micStream).connect(analyser);
     st.srcMode = 'mic';
-    setSrcBtn('b-mic', 'Mikrofon');
+    document.getElementById('b-mic').classList.add('active');
+    document.getElementById('b-demo').classList.remove('active');
   } catch (e) { alert('Mikrofon nicht verfügbar'); }
 };
-document.getElementById('b-file').onclick = () => document.getElementById('f-in').click();
-document.getElementById('f-in').onchange = e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  initAudio();
-  if (!audioEl) {
-    audioEl = new Audio();
-    const src = actx.createMediaElementSource(audioEl);
-    src.connect(analyser);
-    analyser.connect(actx.destination);
-  }
-  audioEl.src = URL.createObjectURL(file);
-  audioEl.play();
-  st.srcMode = 'file';
-  setSrcBtn('b-file', file.name.slice(0, 14));
-};
+
 document.getElementById('b-demo').onclick = () => {
-  if (audioEl) audioEl.pause();
   st.srcMode = 'demo';
-  setSrcBtn('b-demo', 'Demo');
+  document.getElementById('b-demo').classList.add('active');
+  document.getElementById('b-mic').classList.remove('active');
 };
-function setSrcBtn(id, lbl) {
-  ['b-mic','b-file','b-demo'].forEach(k => document.getElementById(k).classList.toggle('active', k === id));
-  document.getElementById('audio-stat').textContent = lbl;
-}
 
-let bass = 0, mid = 0, high = 0;
-function updateAudio(t) {
-  let rb = 0, rm = 0, rh = 0;
-  if (st.srcMode === 'demo' || !analyser) {
-    const p = (t * 2.1) % 1;
-    rb = Math.pow(Math.max(0, 1 - p * 3.2), 2.3);
-    rm = (Math.sin(t * 3.4) * 0.5 + 0.5) * 0.75;
-    rh = Math.pow(Math.max(0, 1 - ((t * 4.2) % 1) * 5), 2) * 0.85;
-  } else {
-    analyser.getByteFrequencyData(freqData);
-    for (let i = 1; i <= 5; i++) rb += freqData[i]; rb = (rb / 5) / 255;
-    for (let i = 6; i <= 32; i++) rm += freqData[i]; rm = (rm / 27) / 255;
-    for (let i = 33; i <= 90; i++) rh += freqData[i]; rh = (rh / 58) / 255;
+let taps = [];
+document.getElementById('b-tap').onclick = () => {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
+  taps.push(now);
+  if (taps.length > 4) taps.shift();
+  if (taps.length >= 2) {
+    const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+    st.bpm = Math.round(Math.min(200, Math.max(70, 60000 / avg)));
+    document.getElementById('bpm-lbl').textContent = st.bpm + ' BPM';
   }
-  bass = Math.min(2.0, rb * st.bassGain);
-  mid  = Math.min(2.0, rm * st.midGain);
-  high = Math.min(2.0, rh * st.highGain);
+};
+
+let kick = 0, snare = 0, hihat = 0;
+let beatCount = 0, lastBeatIdx = -1, energyAvg = 0.25, kickLock = 0;
+const beatDots = document.querySelectorAll('#beat-dots .bdot');
+
+function analyzeRhythm(t, pixelData) {
+  let rawBass = 0, rawMid = 0, rawHigh = 0;
+
+  if (streamActive && (performance.now() - lastStreamTime < 500)) {
+    // Rhythmus direkt aus der Helligkeits-/Farb-Dynamik des 2D-Mesh-Streams extrahieren!
+    let centerLum = 0, edgeLum = 0, totalLum = 0;
+    for (let y = 0; y < SH; y += 2) {
+      for (let x = 0; x < SW; x += 2) {
+        const idx = (y * SW + x) * 4;
+        const lum = (pixelData[idx] * 0.3 + pixelData[idx + 1] * 0.59 + pixelData[idx + 2] * 0.11) / 255;
+        totalLum += lum;
+        if (Math.abs(x - SW / 2) < 16) centerLum += lum;
+        else edgeLum += lum;
+      }
+    }
+    const samples = (SW / 2) * (SH / 2);
+    rawBass = Math.min(1.5, (centerLum / (samples * 0.4)) * 1.4);
+    rawMid  = Math.min(1.5, (edgeLum / (samples * 0.6)) * 1.5);
+    rawHigh = Math.min(1.5, (totalLum / samples) * 1.6);
+  } else if (st.srcMode === 'mic' && analyser) {
+    analyser.getByteFrequencyData(freqData);
+    for (let i = 1; i <= 5; i++) rawBass += freqData[i]; rawBass = (rawBass / 5) / 255;
+    for (let i = 6; i <= 30; i++) rawMid += freqData[i]; rawMid = (rawMid / 25) / 255;
+    for (let i = 31; i <= 85; i++) rawHigh += freqData[i]; rawHigh = (rawHigh / 55) / 255;
+  } else {
+    // Straffer 4/4 Club-Takt nach BPM
+    const beatPos = (t * (st.bpm / 60));
+    const bIdx = Math.floor(beatPos);
+    const frac = beatPos - bIdx;
+    const step4 = bIdx % 4;
+    rawBass = Math.pow(Math.max(0, 1 - frac * 3.8), 2.5);
+    rawMid  = (step4 === 1 || step4 === 3) ? Math.pow(Math.max(0, 1 - frac * 4.2), 2.2) : 0.15;
+    rawHigh = Math.pow(Math.max(0, 1 - ((beatPos * 2) % 1) * 5.5), 2.0) * 0.85;
+  }
+
+  // Transienten-Shaping für knackige Kick/Snare-Reaktion
+  const targetKick = Math.min(2.0, rawBass * st.bassGain);
+  kick = targetKick > kick ? targetKick : kick * 0.82;
+
+  const targetSnare = Math.min(2.0, rawMid * st.midGain);
+  snare = targetSnare > snare ? targetSnare : snare * 0.84;
+
+  const targetHigh = Math.min(2.0, rawHigh * st.highGain);
+  hihat = targetHigh > hihat ? targetHigh : hihat * 0.78;
+
+  // Beat-Step Trigger auf harte Transienten
+  if (kickLock > 0) kickLock--;
+  if (kick > 0.72 && kick > energyAvg * 1.18 && kickLock === 0) {
+    beatCount++;
+    kickLock = 10;
+  }
+  energyAvg = energyAvg * 0.92 + kick * 0.08;
+
+  const activeDot = beatCount % 4;
+  beatDots.forEach((d, idx) => d.classList.toggle('on', idx === activeDot));
 }
 
-function drawPixelSource(t) {
-  sctx.fillStyle = 'rgba(0,0,0,0.28)';
+// --- FALLBACK PIXELMAP (NUR WENN INDEX.HTML NICHT STREAMED) ---
+function drawFallbackPixelmap(t) {
+  sctx.fillStyle = 'rgba(5, 3, 15, 0.35)';
   sctx.fillRect(0, 0, SW, SH);
 
+  const step = beatCount % 4;
+  const pal = ['#3a1cff', '#ff2bd0', '#3dffc8', '#ffe600'];
+  const cMain = pal[step];
+  const cSec  = pal[(step + 1) % 4];
+
   if (st.gen === 0) {
-    for (let x = 0; x < SW; x += 4) {
-      const nx = x / SW;
-      const v = Math.sin(nx * 6 + t * 2.5 + mid * 2) * 0.5 + 0.5;
-      sctx.fillStyle = v < 0.5 ? mixHex(st.c1, st.c2, v * 2) : mixHex(st.c2, st.c3, (v - 0.5) * 2);
-      const h = SH * (0.35 + bass * 0.55);
-      sctx.fillRect(x, (SH - h) / 2, 4, h);
+    // Beat-Chase Blöcke (springen hart im Takt)
+    const segW = SW / 4;
+    sctx.fillStyle = cMain;
+    sctx.fillRect(step * segW, 0, segW, SH);
+    if (snare > 0.5) {
+      sctx.fillStyle = '#ffffff';
+      sctx.fillRect(((step + 2) % 4) * segW, 0, segW, SH * snare * 0.6);
     }
   } else if (st.gen === 1) {
-    sctx.lineWidth = 4 + bass * 6;
-    for (let l = 0; l < 3; l++) {
-      sctx.strokeStyle = l === 0 ? st.c1 : l === 1 ? st.c2 : st.c3;
-      sctx.beginPath();
-      for (let x = 0; x <= SW; x += 5) {
-        const y = SH / 2 + Math.sin(x * 0.06 + t * 4 + l * 2) * (15 + bass * 25);
-        x === 0 ? sctx.moveTo(x, y) : sctx.lineTo(x, y);
-      }
-      sctx.stroke();
-    }
+    // Center-Burst auf Kick
+    const w = SW * Math.min(1, kick * 0.85);
+    sctx.fillStyle = cMain;
+    sctx.fillRect((SW - w) / 2, 0, w, SH);
+    sctx.fillStyle = cSec;
+    sctx.fillRect(0, 0, 8 * snare, SH);
+    sctx.fillRect(SW - 8 * snare, 0, 8 * snare, SH);
   } else if (st.gen === 2) {
-    const pos = ((Math.sin(t * 2.6) * 0.5 + 0.5)) * (SW - 24);
-    sctx.fillStyle = st.c1;
-    sctx.fillRect(pos, 0, 24, SH);
-    sctx.fillStyle = st.c3;
-    sctx.fillRect(SW - pos - 16, 0, 16, SH);
-  } else if (st.gen === 3) {
-    for (let i = 0; i < 18; i++) {
-      const x = ((i * 37 + Math.floor(t * 12) * 13) % SW);
-      const y = ((i * 23 + Math.floor(t * 8) * 17) % SH);
-      sctx.fillStyle = i % 3 === 0 ? st.c1 : i % 3 === 1 ? st.c2 : st.c3;
-      sctx.fillRect(x, y, 16, 12);
+    // Strobe-Bars
+    for (let i = 0; i < 8; i++) {
+      if ((i + beatCount) % 2 === 0) {
+        sctx.fillStyle = i % 4 === 0 ? cMain : cSec;
+        const h = SH * Math.min(1, (i % 2 === 0 ? kick : hihat));
+        sctx.fillRect(i * (SW / 8), (SH - h) / 2, (SW / 8) - 1, h);
+      }
     }
   } else {
-    for (let r = 1; r <= 5; r++) {
-      const rad = ((r * 16 + t * 40) % 85);
-      sctx.strokeStyle = r % 2 === 0 ? st.c1 : st.c2;
-      sctx.lineWidth = 3 + high * 4;
-      sctx.beginPath();
-      sctx.arc(SW / 2, SH / 2, rad, 0, Math.PI * 2);
-      sctx.stroke();
-    }
+    // Takt-Sweep
+    const x = ((beatCount % 8) / 7) * (SW - 14);
+    sctx.fillStyle = cMain;
+    sctx.fillRect(x, 0, 14, SH);
   }
 }
 
+// --- THREE.JS BÜHNE ---
 const wrap = document.getElementById('three-wrap');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05030f);
-scene.fog = new THREE.FogExp2(0x05030f, 0.032);
+scene.fog = new THREE.FogExp2(0x05030f, 0.03);
 
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
-const defaultCamPos = new THREE.Vector3(0, 4.8, 15.5);
+const defaultCamPos = new THREE.Vector3(0, 4.6, 15.2);
 camera.position.copy(defaultCamPos);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -433,9 +465,6 @@ grid.position.y = -0.39;
 scene.add(grid);
 
 scene.add(new THREE.AmbientLight(0x2a2450, 1.4));
-const backRim = new THREE.DirectionalLight(0x6c5ce7, 1.2);
-backRim.position.set(0, 10, -10);
-scene.add(backRim);
 
 const trussMat = new THREE.MeshStandardMaterial({ color: 0x44485c, metalness: 0.8, roughness: 0.3 });
 const topTruss = new THREE.Mesh(new THREE.BoxGeometry(15, 0.32, 0.32), trussMat);
@@ -448,29 +477,26 @@ scene.add(topTruss);
   scene.add(tower);
 });
 
+// LED Pixel-Wall (16 x 9 = exakt 16:9 passend zum Mesh-Stream!)
 const wallGroup = new THREE.Group();
 scene.add(wallGroup);
-const wallCols = 12, wallRows = 5;
+const wallCols = 16, wallRows = 9;
 const wallPanels = [];
-const panelGeo = new THREE.BoxGeometry(0.92, 0.72, 0.12);
+const panelGeo = new THREE.BoxGeometry(0.72, 0.44, 0.1);
 
 for (let r = 0; r < wallRows; r++) {
   for (let c = 0; c < wallCols; c++) {
     const mat = new THREE.MeshBasicMaterial({ color: 0x111122 });
     const mesh = new THREE.Mesh(panelGeo, mat);
-    const x = (c - (wallCols - 1) / 2) * 1.05;
-    const y = 1.6 + (wallRows - 1 - r) * 0.84;
+    const x = (c - (wallCols - 1) / 2) * 0.78;
+    const y = 1.2 + (wallRows - 1 - r) * 0.50;
     mesh.position.set(x, y, -3.8);
     wallGroup.add(mesh);
-    wallPanels.push({
-      mesh,
-      mat,
-      u: (c + 0.5) / wallCols,
-      v: (r + 0.5) / wallRows
-    });
+    wallPanels.push({ mesh, mat, u: (c + 0.5) / wallCols, v: (r + 0.5) / wallRows });
   }
 }
 
+// Moving Heads (8 Top + 6 Floor)
 const movingHeads = [];
 
 function createMovingHead(x, y, z, isFloor, normX) {
@@ -509,7 +535,7 @@ function createMovingHead(x, y, z, isFloor, normX) {
   lens.rotation.x = isFloor ? -Math.PI / 2 : Math.PI / 2;
   tiltGroup.add(lens);
 
-  const beamLen = 13.5;
+  const beamLen = 14.0;
   const beamGeo = new THREE.ConeGeometry(1.15, beamLen, 24, 1, true);
   beamGeo.translate(0, -beamLen / 2, 0);
   if (isFloor) beamGeo.rotateX(Math.PI);
@@ -529,8 +555,9 @@ function createMovingHead(x, y, z, isFloor, normX) {
   movingHeads.push({
     root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
     isFloor, normX,
+    curPan: 0, curTilt: 0.3,
     u: (normX + 1) * 0.5,
-    v: isFloor ? 0.82 : 0.22
+    v: isFloor ? 0.8 : 0.25
   });
 }
 
@@ -543,21 +570,21 @@ for (let i = 0; i < 6; i++) {
   createMovingHead(nx * 5.8, 0.08, 2.6, true, nx);
 }
 
+// --- TAKTGENAUES MAPPING & SERVO-BEWEGUNG ---
 const tmpCol = new THREE.Color();
 
-function applyPixelMapping(t, frameCount) {
-  const imgData = sctx.getImageData(0, 0, SW, SH).data;
-
+function updateStage(pixels, frameCount) {
   const sampleColor = (u, v) => {
     const px = Math.min(SW - 1, Math.max(0, Math.floor(u * SW)));
     const py = Math.min(SH - 1, Math.max(0, Math.floor(v * SH)));
     const idx = (py * SW + px) * 4;
-    tmpCol.setRGB(imgData[idx] / 255, imgData[idx + 1] / 255, imgData[idx + 2] / 255);
+    tmpCol.setRGB(pixels[idx] / 255, pixels[idx + 1] / 255, pixels[idx + 2] / 255);
     return tmpCol;
   };
 
   const strobeOff = st.strobe && (frameCount % 4 < 2);
 
+  // 1. LED Pixel-Wall
   wallGroup.visible = st.showWall;
   if (st.showWall) {
     for (let i = 0; i < wallPanels.length; i++) {
@@ -568,12 +595,15 @@ function applyPixelMapping(t, frameCount) {
         p.mat.color.setHex(0xffffff);
       } else {
         const c = sampleColor(p.u, p.v);
-        p.mat.color.copy(c).multiplyScalar(0.6 + bass * 0.8 * st.dimmer);
+        p.mat.color.copy(c).multiplyScalar(0.55 + kick * 0.85 * st.dimmer);
       }
     }
   }
 
-  const mt = t * st.moveSpeed;
+  // 2. Moving Heads – Ziel-Positionen werden im Takt geschaltet (Servo-Snap!)
+  const step4 = beatCount % 4;
+  const barStep = Math.floor(beatCount / 4) % 4;
+
   for (let i = 0; i < movingHeads.length; i++) {
     const mh = movingHeads[i];
     mh.root.visible = !mh.isFloor || st.showFloor;
@@ -585,47 +615,60 @@ function applyPixelMapping(t, frameCount) {
     } else if (st.blinder) {
       mh.lensMat.color.setHex(0xffffff);
       mh.beamMat.color.setHex(0xffffff);
-      mh.beamMat.opacity = 0.9;
+      mh.beamMat.opacity = 0.92;
     } else {
       const c = sampleColor(mh.u, mh.v);
       mh.lensMat.color.copy(c);
       mh.beamMat.color.copy(c);
       const lum = Math.max(c.r, c.g, c.b);
-      mh.beamMat.opacity = Math.min(0.95, (0.18 + lum * 0.55 + bass * 0.35) * st.fogOpacity * st.dimmer * 1.6);
+      mh.beamMat.opacity = Math.min(0.95, (0.15 + lum * 0.5 + kick * 0.45) * st.fogOpacity * st.dimmer * 1.6);
     }
 
-    const bw = st.beamWidth * (0.75 + bass * 0.55);
+    // Beam-Dicke pumpt hart auf Kick
+    const bw = st.beamWidth * (0.7 + kick * 0.65);
     mh.beamMesh.scale.set(bw, 1, bw);
 
-    let pan = 0, tilt = st.tiltBase;
-    const phase = mh.normX * Math.PI;
+    // Ziel-Pan & Ziel-Tilt anhand des Takts berechnen
+    let targetPan = 0;
+    let targetTilt = st.tiltBase;
 
-    if (st.move === 'auto') {
-      pan  = Math.sin(mt * 1.1 + phase * 0.6) * st.panRange * (0.6 + mid * 0.5);
-      tilt = st.tiltBase + Math.cos(mt * 1.6 + i * 0.5) * (0.35 + high * 0.35);
+    if (st.move === 'step') {
+      // 4 feste Posen pro Takt (1: Center, 2: Fan Out, 3: Cross, 4: High Fly)
+      if (step4 === 0) { targetPan = 0; targetTilt = st.tiltBase; }
+      else if (step4 === 1) { targetPan = mh.normX * st.panRange; targetTilt = st.tiltBase + 0.15; }
+      else if (step4 === 2) { targetPan = -mh.normX * st.panRange * 0.85; targetTilt = st.tiltBase - 0.15; }
+      else { targetPan = mh.normX * st.panRange * 0.5; targetTilt = st.tiltBase + 0.45; }
     } else if (st.move === 'fan') {
-      pan  = mh.normX * st.panRange * (0.7 + Math.sin(mt * 1.5) * 0.4);
-      tilt = st.tiltBase + Math.sin(mt * 2.0) * 0.25;
-    } else if (st.move === 'wave') {
-      pan  = Math.sin(mt * 1.8 + phase) * st.panRange * 0.7;
-      tilt = st.tiltBase + Math.sin(mt * 2.4 + phase * 1.5) * 0.55;
+      // Fächer öffnet/schließt exakt auf Kick & Snare
+      const open = (step4 % 2 === 0) ? 1.0 : 0.25;
+      targetPan = mh.normX * st.panRange * open;
+      targetTilt = st.tiltBase + (snare * 0.35);
     } else if (st.move === 'cross') {
-      pan  = -mh.normX * st.panRange * (0.85 + Math.sin(mt * 2.2) * 0.3);
-      tilt = st.tiltBase + Math.cos(mt * 1.5) * 0.3;
-    } else if (st.move === 'circle') {
-      pan  = Math.sin(mt * 2.0 + i * 0.4) * st.panRange * 0.8;
-      tilt = st.tiltBase + Math.cos(mt * 2.0 + i * 0.4) * 0.45;
+      // X-Kreuz wechselt auf jeden Takt
+      const dir = (barStep % 2 === 0) ? 1 : -1;
+      targetPan = -mh.normX * st.panRange * dir;
+      targetTilt = st.tiltBase + ((step4 === 1 || step4 === 3) ? 0.3 : -0.1);
+    } else if (st.move === 'sym') {
+      // Symmetrische Paare
+      const side = mh.normX < 0 ? -1 : 1;
+      targetPan = side * st.panRange * (step4 === 0 || step4 === 2 ? 0.2 : 0.9);
+      targetTilt = st.tiltBase + (Math.abs(mh.normX) * 0.3 * (step4 % 2 === 0 ? 1 : -1));
     } else if (st.move === 'flyout') {
-      const sweep = (mt * 1.4 + i * 0.12) % 1;
-      pan  = mh.normX * 0.4;
-      tilt = -0.3 + sweep * 1.3;
+      // Publikum -> Decke auf Offbeat
+      targetPan = mh.normX * 0.35;
+      targetTilt = (step4 === 1 || step4 === 3) ? 0.95 : -0.15;
     }
 
-    mh.panGroup.rotation.y = pan;
-    mh.tiltGroup.rotation.x = mh.isFloor ? -tilt : tilt;
+    // Knackiges Einrasten auf Zielposition (wie echte Servo-Motoren)
+    mh.curPan  += (targetPan  - mh.curPan)  * st.snap;
+    mh.curTilt += (targetTilt - mh.curTilt) * st.snap;
+
+    mh.panGroup.rotation.y = mh.curPan;
+    mh.tiltGroup.rotation.x = mh.isFloor ? -mh.curTilt : mh.curTilt;
   }
 }
 
+// --- LOOP ---
 let simT = 0, lastT = performance.now(), frames = 0;
 
 function animate(now) {
@@ -635,14 +678,30 @@ function animate(now) {
   simT += dt;
   frames++;
 
-  updateAudio(simT);
-  drawPixelSource(simT);
-  applyPixelMapping(simT, frames);
+  const isLive = streamActive && (now - lastStreamTime < 500);
+  const statEl = document.getElementById('sync-status');
+  if (isLive) {
+    statEl.textContent = 'LIVE 2D-Mesh Sync';
+    statEl.style.color = '#3dffc8';
+  } else {
+    statEl.textContent = 'Autonom (4/4)';
+    statEl.style.color = '#ff2bd0';
+  }
+
+  const pxData = sctx.getImageData(0, 0, SW, SH).data;
+  analyzeRhythm(simT, pxData);
+
+  if (!isLive) {
+    drawFallbackPixelmap(simT);
+  }
+
+  const latestPixels = sctx.getImageData(0, 0, SW, SH).data;
+  updateStage(latestPixels, frames);
 
   if (st.autoCam) {
-    camera.position.x = Math.sin(simT * 0.28) * 6.5;
-    camera.position.y = 4.2 + Math.sin(simT * 0.41) * 1.4;
-    camera.position.z = 14.5 + Math.cos(simT * 0.22) * 2.5;
+    camera.position.x = Math.sin(simT * 0.24) * 5.8;
+    camera.position.y = 4.2 + Math.sin(simT * 0.35) * 1.1;
+    camera.position.z = 14.5 + Math.cos(simT * 0.19) * 2.0;
   }
 
   controls.update();
@@ -650,17 +709,16 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 
+// --- UI EVENTS ---
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-const genNames = ['Plasma', 'Wellen', 'Scanner', 'Matrix', 'Tunnel'];
 document.querySelectorAll('#gen-btns button').forEach(b => {
   b.onclick = () => {
     st.gen = Number(b.dataset.gen);
-    document.getElementById('map-mode-lbl').textContent = genNames[st.gen];
     document.querySelectorAll('#gen-btns button').forEach(x => x.classList.remove('active'));
     b.classList.add('active');
   };
@@ -684,20 +742,9 @@ bind('s-high', 'highGain', 'v-high');
 bind('s-dim', 'dimmer', 'v-dim');
 bind('s-pan', 'panRange', 'v-pan');
 bind('s-tilt', 'tiltBase', 'v-tilt');
-bind('s-mspd', 'moveSpeed', 'v-mspd');
+bind('s-snap', 'snap', 'v-snap');
 bind('s-beam', 'beamWidth', 'v-beam');
 bind('s-fog', 'fogOpacity', 'v-fog');
-
-['c1','c2','c3'].forEach((id, i) => {
-  document.getElementById(id).oninput = e => { st['c'+(i+1)] = e.target.value; };
-});
-document.getElementById('b-rand-col').onclick = () => {
-  const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
-  st.c1 = rh(); st.c2 = rh(); st.c3 = rh();
-  document.getElementById('c1').value = st.c1;
-  document.getElementById('c2').value = st.c2;
-  document.getElementById('c3').value = st.c3;
-};
 
 const bl = document.getElementById('b-blinder');
 bl.onmousedown = () => st.blinder = true;
