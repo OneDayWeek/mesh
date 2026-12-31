@@ -3,17 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.3.0 – Fixture Gruppen & Songpart Moves</title>
+<title>Mesh 3D Lichtpult v0.3.1 – 2-Farben-System & Gate-Schwellen</title>
 <style>
   :root {
     --bg: #05030f;
-    --panel: rgba(14, 11, 28, 0.90);
+    --panel: rgba(14, 11, 28, 0.92);
     --border: rgba(255, 255, 255, 0.14);
     --text: #f2f1fa;
     --muted: #9390b0;
     --accent: #3dffc8;
     --accent2: #ff2bd0;
-    --amber: #ffb703;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   body {
@@ -26,7 +25,7 @@
   }
   #three-wrap { position: fixed; inset: 0; z-index: 1; }
 
-  /* Songpart & Pegel-Monitor oben links */
+  /* HUD oben links */
   #hud-box {
     position: fixed;
     top: 12px;
@@ -40,7 +39,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    min-width: 195px;
+    min-width: 205px;
   }
   .hud-top {
     display: flex;
@@ -61,13 +60,14 @@
   .meters {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
+    gap: 6px;
     font-size: 9px;
     text-align: center;
     color: var(--muted);
   }
   .m-bar-wrap {
-    height: 26px;
+    position: relative;
+    height: 30px;
     background: rgba(255,255,255,0.06);
     border-radius: 4px;
     display: flex;
@@ -77,8 +77,16 @@
   }
   .m-bar {
     width: 100%;
-    height: 10%;
-    transition: height 0.05s linear;
+    height: 0%;
+    transition: height 0.04s linear;
+  }
+  .m-gate-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1.5px;
+    background: rgba(255, 255, 255, 0.75);
+    pointer-events: none;
   }
 
   #top-controls {
@@ -103,9 +111,9 @@
     padding: 10px 12px;
     backdrop-filter: blur(14px);
     display: grid;
-    grid-template-columns: 1.1fr 1.25fr 1.25fr 1.1fr;
+    grid-template-columns: 1.1fr 1.35fr 1.2fr 1.1fr;
     gap: 10px;
-    max-height: 45vh;
+    max-height: 46vh;
     overflow-y: auto;
     transition: transform 0.25s ease, opacity 0.25s ease;
   }
@@ -147,7 +155,7 @@
 
   .slider-row {
     display: grid;
-    grid-template-columns: 68px 1fr 30px;
+    grid-template-columns: 76px 1fr 32px;
     align-items: center;
     gap: 6px;
     font-size: 11px;
@@ -172,8 +180,8 @@
   input[type="color"] {
     -webkit-appearance: none;
     border: none;
-    width: 24px;
-    height: 20px;
+    width: 26px;
+    height: 22px;
     background: none;
     cursor: pointer;
   }
@@ -189,25 +197,37 @@
     flex: 1;
   }
 
-  @media (max-width: 920px) { #desk { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 540px) { #desk { grid-template-columns: 1fr; } }
+  @media (max-width: 960px) { #desk { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { #desk { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 
 <div id="three-wrap"></div>
 
-<!-- SONGPART & GRUPPEN PEGEL MONITOR -->
+<!-- HUD: SONGPART & GRUPPEN PEGEL INKL. GATE-LINIE -->
 <div id="hud-box">
   <div class="hud-top">
-    <span>v0.3.0 · SONGPART:</span>
+    <span>v0.3.1 · PART:</span>
     <span id="part-badge">GROOVE</span>
   </div>
   <div class="meters">
-    <div><div class="m-bar-wrap"><div class="m-bar" id="m-bass" style="background:#ff2bd0"></div></div>TIEFEN</div>
-    <div><div class="m-bar-wrap"><div class="m-bar" id="m-mid" style="background:#3dffc8"></div></div>MITTEN</div>
-    <div><div class="m-bar-wrap"><div class="m-bar" id="m-high" style="background:#ffe600"></div></div>HÖHEN</div>
-    <div><div class="m-bar-wrap"><div class="m-bar" id="m-strb" style="background:#ffffff"></div></div>STROBE</div>
+    <div>
+      <div class="m-bar-wrap"><div class="m-bar" id="m-bass" style="background:#ff2bd0"></div><div class="m-gate-line" id="g-line-bass"></div></div>
+      TIEFEN
+    </div>
+    <div>
+      <div class="m-bar-wrap"><div class="m-bar" id="m-mid" style="background:#3dffc8"></div><div class="m-gate-line" id="g-line-mid"></div></div>
+      MITTEN
+    </div>
+    <div>
+      <div class="m-bar-wrap"><div class="m-bar" id="m-high" style="background:#3dffc8"></div><div class="m-gate-line" id="g-line-high"></div></div>
+      HÖHEN
+    </div>
+    <div>
+      <div class="m-bar-wrap"><div class="m-bar" id="m-strb" style="background:#ffffff"></div><div class="m-gate-line" id="g-line-strb"></div></div>
+      STROBE
+    </div>
   </div>
 </div>
 
@@ -219,7 +239,7 @@
 </div>
 
 <div id="desk">
-  <!-- 1. AUDIO-QUELLE & FARBWELTEN -->
+  <!-- 1. AUDIO-QUELLE & MAXIMAL 2 FARBEN (+ WEISS STROBE) -->
   <div class="sec">
     <div class="sec-head"><span>Audio-Input</span><span id="audio-stat">Demo</span></div>
     <div class="row">
@@ -230,33 +250,35 @@
       <input type="file" id="f-in" accept="audio/*" hidden>
     </div>
 
-    <div class="sec-head" style="margin-top:2px;"><span>Gruppen-Farben (Bass / Mid / High)</span></div>
+    <div class="sec-head" style="margin-top:2px;"><span>2-Farben-Look (+ Weiß Strobe)</span></div>
     <div class="row">
       <select id="pal-sel">
-        <option value="custom">Eigene Farben</option>
-        <option value="0" selected>Cyan / Magenta / Gelb</option>
-        <option value="1">Congo / Amber / Warm</option>
-        <option value="2">Rot / Weiß / Eisblau</option>
-        <option value="3">UV / Pink / Türkis</option>
-        <option value="4">Grün / Gold / Weiß</option>
+        <option value="custom">Eigene 2 Farben</option>
+        <option value="0" selected>Magenta / Cyan</option>
+        <option value="1">Congo / Amber</option>
+        <option value="2">Rot / Kaltweiß</option>
+        <option value="3">UV / Türkis</option>
+        <option value="4">Grün / Gold</option>
+        <option value="5">Blau / Orange</option>
       </select>
-      <input type="color" id="c-bass" value="#ff2bd0" title="Tiefen-Farbe">
-      <input type="color" id="c-mid" value="#3dffc8" title="Mitten-Farbe">
-      <input type="color" id="c-high" value="#ffe600" title="Höhen-Farbe">
-      <button id="b-rand-col" title="Zufallsfarben">🎲</button>
+      <input type="color" id="c1" value="#ff2bd0" title="Farbe 1 (Tiefen)">
+      <input type="color" id="c2" value="#3dffc8" title="Farbe 2 (Mitten & Höhen)">
+      <button id="b-swap-col" title="Farben tauschen">⇄</button>
+      <button id="b-rand-col" title="Zufällige 2 Farben">🎲</button>
     </div>
   </div>
 
-  <!-- 2. SCHEINWERFER-GRUPPEN & FREQUENZ-DIMMER -->
+  <!-- 2. SCHWELLENWERTE (AB WANN ÜBERHAUPT REAGIERT WIRD!) -->
   <div class="sec">
-    <div class="sec-head"><span>Scheinwerfer-Gruppen (Dimmer)</span></div>
-    <div class="slider-row"><span style="color:#ff2bd0">● Tiefen</span><input type="range" id="s-bass" min="0" max="2.5" step="0.05" value="1.3"><span class="val" id="v-bass">1.3</span></div>
-    <div class="slider-row"><span style="color:#3dffc8">● Mitten</span><input type="range" id="s-mid" min="0" max="2.5" step="0.05" value="1.15"><span class="val" id="v-mid">1.15</span></div>
-    <div class="slider-row"><span style="color:#ffe600">● Höhen</span><input type="range" id="s-high" min="0" max="2.5" step="0.05" value="1.2"><span class="val" id="v-high">1.2</span></div>
-    <div class="slider-row"><span>Strobe-Schwelle</span><input type="range" id="s-sthr" min="0.4" max="1.6" step="0.05" value="0.95"><span class="val" id="v-sthr">0.95</span></div>
+    <div class="sec-head"><span>Reaktions-Schwellen (Noise-Gates)</span></div>
+    <div class="slider-row"><span>Master-Gate</span><input type="range" id="s-mgate" min="0.0" max="0.75" step="0.02" value="0.22"><span class="val" id="v-mgate">0.22</span></div>
+    <div class="slider-row"><span>Tiefen ab</span><input type="range" id="s-gbass" min="0.05" max="0.85" step="0.02" value="0.30"><span class="val" id="v-gbass">0.30</span></div>
+    <div class="slider-row"><span>Mitten ab</span><input type="range" id="s-gmid" min="0.05" max="0.85" step="0.02" value="0.28"><span class="val" id="v-gmid">0.28</span></div>
+    <div class="slider-row"><span>Höhen ab</span><input type="range" id="s-ghigh" min="0.05" max="0.85" step="0.02" value="0.32"><span class="val" id="v-ghigh">0.32</span></div>
+    <div class="slider-row"><span>Strobe ab</span><input type="range" id="s-gstrb" min="0.30" max="0.98" step="0.02" value="0.72"><span class="val" id="v-gstrb">0.72</span></div>
   </div>
 
-  <!-- 3. PAN & TILT (NUR SONGPART-GESTEUERT, KEIN BEAT-GEZAPPEL!) -->
+  <!-- 3. PAN & TILT (NUR SONGPART-GESTEUERT, KEIN HAMPELN!) -->
   <div class="sec">
     <div class="sec-head"><span>Pan / Tilt (Songpart-Bewegung)</span></div>
     <div class="row" id="move-btns">
@@ -266,9 +288,9 @@
       <button data-mv="cross">X-Cross</button>
       <button data-mv="stat">Statisch</button>
     </div>
-    <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.5" step="0.05" value="0.95"><span class="val" id="v-pan">0.95</span></div>
+    <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.5" step="0.05" value="0.90"><span class="val" id="v-pan">0.90</span></div>
     <div class="slider-row"><span>Tilt-Höhe</span><input type="range" id="s-tilt" min="-0.5" max="1.0" step="0.05" value="0.32"><span class="val" id="v-tilt">0.32</span></div>
-    <div class="slider-row"><span>Move-Tempo</span><input type="range" id="s-mspd" min="0.1" max="2.0" step="0.05" value="0.65"><span class="val" id="v-mspd">0.65</span></div>
+    <div class="slider-row"><span>Move-Tempo</span><input type="range" id="s-mspd" min="0.1" max="1.8" step="0.05" value="0.60"><span class="val" id="v-mspd">0.60</span></div>
   </div>
 
   <!-- 4. LIVE-PULT & SHOW-FX -->
@@ -276,10 +298,11 @@
     <div class="sec-head"><span>Live-Pult & FX</span></div>
     <div class="row">
       <button id="b-blinder" class="blinder">Blinder [Space]</button>
-      <button id="b-strobe">Auto-Strobe [S]</button>
+      <button id="b-strobe" class="fx-on">Auto-Strobe [S]</button>
       <button id="b-blackout">Blackout [B]</button>
       <button id="b-auto-drop" class="fx-on">Drop-Blinder</button>
     </div>
+    <div class="slider-row"><span>Pegel-Boost</span><input type="range" id="s-gain" min="0.4" max="2.5" step="0.05" value="1.15"><span class="val" id="v-gain">1.15</span></div>
     <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.5" max="2.2" step="0.05" value="1.05"><span class="val" id="v-beam">1.05</span></div>
     <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.1" max="1.0" step="0.05" value="0.55"><span class="val" id="v-fog">0.55</span></div>
   </div>
@@ -298,26 +321,29 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+// Maximal 2 Farben pro Preset (+ reines Weiß für Strobe/Blinder)
 const PALETTES = [
-  ['#ff2bd0', '#3dffc8', '#ffe600'], // 0 Cyan / Magenta / Gelb
-  ['#3a1cff', '#ff9100', '#ffd166'], // 1 Congo / Amber / Warm
-  ['#ff0033', '#ffffff', '#00d4ff'], // 2 Rot / Weiß / Eisblau
-  ['#6a00f4', '#ff007f', '#00f5d4'], // 3 UV / Pink / Türkis
-  ['#00e676', '#ffea00', '#ffffff']  // 4 Grün / Gold / Weiß
+  ['#ff2bd0', '#3dffc8'], // 0 Magenta / Cyan
+  ['#3a1cff', '#ff9500'], // 1 Congo / Amber
+  ['#ff0033', '#d8f3ff'], // 2 Rot / Kaltweiß
+  ['#6a00f4', '#00f5d4'], // 3 UV / Türkis
+  ['#00e676', '#ffea00'], // 4 Grün / Gold
+  ['#0066ff', '#ff6b00']  // 5 Blau / Orange
 ];
 
 const st = {
-  cBass: '#ff2bd0',
-  cMid: '#3dffc8',
-  cHigh: '#ffe600',
-  gainBass: 1.3,
-  gainMid: 1.15,
-  gainHigh: 1.2,
-  strobeThresh: 0.95,
+  col1: '#ff2bd0', // Farbe 1 (Tiefen)
+  col2: '#3dffc8', // Farbe 2 (Mitten & Höhen)
+  masterGate: 0.22,
+  gateBass: 0.30,
+  gateMid: 0.28,
+  gateHigh: 0.32,
+  gateStrobe: 0.72,
+  masterGain: 1.15,
   moveMode: 'songpart',
-  panRange: 0.95,
+  panRange: 0.90,
   tiltBase: 0.32,
-  moveSpeed: 0.65,
+  moveSpeed: 0.60,
   beamWidth: 1.05,
   fogOpacity: 0.55,
   blinder: false,
@@ -328,7 +354,7 @@ const st = {
   srcMode: 'demo'
 };
 
-// --- AUDIO ENGINE (MIKROFON, DATEI, SYSTEMTON, DEMO) ---
+// --- AUDIO ENGINE ---
 let actx, analyser, freqData, micStream, audioEl, fileSrc;
 
 function initAudio() {
@@ -395,23 +421,30 @@ document.getElementById('b-demo').onclick = () => {
   setAudioButtons('b-demo', 'Demo');
 };
 
-// --- FREQUENZ-ANALYSE & SONGPART-ERKENNUNG ---
-let lvlBass = 0, lvlMid = 0, lvlHigh = 0, lvlStrobe = 0;
-let longEnergy = 0.35, shortEnergy = 0.35;
-let songPart = 'GROOVE'; // BREAK | BUILD | GROOVE | DROP
+// --- GATE-FUNKTION: UNTER SCHWELLENWERT = KOMPLETT 0 (KEIN GEZAPPEL) ---
+function applyGate(val, threshold) {
+  const effThresh = Math.max(st.masterGate, threshold);
+  if (val <= effThresh) return 0;
+  // Skaliert den Bereich oberhalb der Schwelle sauber auf 0.0 bis 1.0+
+  return Math.min(1.5, (val - effThresh) / Math.max(0.1, 1.0 - effThresh));
+}
+
+let outBass = 0, outMid = 0, outHigh = 0, outStrobe = 0;
+let longEnergy = 0.25, shortEnergy = 0.25;
+let songPart = 'GROOVE'; // IDLE | BREAK | BUILD | GROOVE | DROP
 let dropFlashTimer = 0;
 
 function analyzeAudio(t) {
   let rb = 0, rm = 0, rh = 0;
 
   if (st.srcMode === 'demo' || !analyser) {
-    // Simuliert verschiedene Songparts (Break -> Build -> Drop -> Groove)
     const cycle = (t * 0.08) % 1;
     let mult = 1.0;
-    if (cycle < 0.22) mult = 0.35;       // Break
-    else if (cycle < 0.38) mult = 0.75 + (cycle - 0.22) * 3.0; // Build-up
-    else if (cycle < 0.68) mult = 1.35;  // Drop
-    else mult = 0.95;                    // Groove
+    if (cycle < 0.14) mult = 0.12;       // Stille / Intro (unter Gate -> alles ruhig!)
+    else if (cycle < 0.30) mult = 0.45;  // Break
+    else if (cycle < 0.46) mult = 0.78 + (cycle - 0.30) * 2.5; // Build-up
+    else if (cycle < 0.74) mult = 1.25;  // Drop
+    else mult = 0.90;                    // Groove
 
     const beat = (t * 2.1) % 1;
     const kick = Math.pow(Math.max(0, 1 - beat * 3.2), 2.4);
@@ -419,62 +452,83 @@ function analyzeAudio(t) {
     const hat = Math.pow(Math.max(0, 1 - ((t * 4.2) % 1) * 5.0), 2.0);
 
     rb = kick * mult;
-    rm = (snare * 0.8 + (Math.sin(t * 2.5) * 0.5 + 0.5) * 0.35) * mult;
+    rm = (snare * 0.75 + (Math.sin(t * 2.5) * 0.5 + 0.5) * 0.35) * mult;
     rh = (hat * 0.85 + (Math.cos(t * 7.0) * 0.5 + 0.5) * 0.25) * mult;
   } else {
     analyser.getByteFrequencyData(freqData);
-    // Tiefen: 20 - 150 Hz
     for (let i = 1; i <= 7; i++) rb += freqData[i]; rb = (rb / 7) / 255;
-    // Mitten: 150 - 2500 Hz
     for (let i = 8; i <= 58; i++) rm += freqData[i]; rm = (rm / 51) / 255;
-    // Höhen: 2500 - 16000 Hz
     for (let i = 59; i <= 170; i++) rh += freqData[i]; rh = (rh / 112) / 255;
   }
 
-  // Knackiges Ansprechen der Scheinwerfer-Dimmer (schnell hoch, sanft abklingend)
-  const tb = Math.min(1.6, rb * st.gainBass);
-  const tm = Math.min(1.6, rm * st.gainMid);
-  const th = Math.min(1.6, rh * st.gainHigh);
+  rb *= st.masterGain;
+  rm *= st.masterGain;
+  rh *= st.masterGain;
 
-  lvlBass = tb > lvlBass ? tb : lvlBass * 0.82;
-  lvlMid  = tm > lvlMid  ? tm : lvlMid  * 0.84;
-  lvlHigh = th > lvlHigh ? th : lvlHigh * 0.78;
+  // Schwellenwerte anwenden: alles darunter wird hart 0!
+  const gb = applyGate(rb, st.gateBass);
+  const gm = applyGate(rm, st.gateMid);
+  const gh = applyGate(rh, st.gateHigh);
 
-  // Strobe-Trigger bei harten Höhen/Snare-Peaks über Schwelle
-  const peakSignal = Math.max(lvlHigh, (lvlBass + lvlHigh) * 0.65);
-  lvlStrobe = (st.autoStrobe && peakSignal > st.strobeThresh) ? 1.0 : lvlStrobe * 0.65;
+  // Sanftes Ausfaden, aber kein Grundrauschen
+  outBass = gb > outBass ? gb : outBass * 0.80;
+  outMid  = gm > outMid  ? gm : outMid  * 0.82;
+  outHigh = gh > outHigh ? gh : outHigh * 0.76;
+  if (outBass < 0.01) outBass = 0;
+  if (outMid  < 0.01) outMid  = 0;
+  if (outHigh < 0.01) outHigh = 0;
 
-  // Songpart-Erkennung (träge, damit Pan/Tilt ruhig & sinnvoll bleiben!)
-  const instantE = lvlBass * 0.5 + lvlMid * 0.3 + lvlHigh * 0.2;
-  shortEnergy = shortEnergy * 0.94 + instantE * 0.06;
-  longEnergy  = longEnergy  * 0.992 + instantE * 0.008;
-
-  const prevPart = songPart;
-  if (shortEnergy < longEnergy * 0.65) {
-    songPart = 'BREAK';
-  } else if (shortEnergy > longEnergy * 1.28 && lvlBass > 0.6) {
-    songPart = 'DROP';
-  } else if (shortEnergy > longEnergy * 1.08 && lvlHigh > lvlBass * 0.9) {
-    songPart = 'BUILD';
+  // Strobe-Schwelle prüfen
+  const peakRaw = Math.max(rh, (rb + rh) * 0.62);
+  if (st.autoStrobe && peakRaw > st.gateStrobe) {
+    outStrobe = Math.min(1.0, (peakRaw - st.gateStrobe) / Math.max(0.05, 1.0 - st.gateStrobe) + 0.45);
   } else {
-    songPart = 'GROOVE';
+    outStrobe *= 0.6;
+    if (outStrobe < 0.02) outStrobe = 0;
   }
 
-  // Kurzer Blinder-Impuls beim Übergang in einen DROP
+  // Songpart-Erkennung auf Basis der gefilterten Signale
+  const activeEnergy = outBass * 0.5 + outMid * 0.3 + outHigh * 0.2;
+  const prevPart = songPart;
+
+  if (activeEnergy < 0.03) {
+    // Unterhalb der Schwellenwerte -> IDLE (Scheinwerfer bewegen sich nicht hektisch!)
+    songPart = 'IDLE';
+  } else {
+    shortEnergy = shortEnergy * 0.94 + activeEnergy * 0.06;
+    longEnergy  = longEnergy  * 0.992 + activeEnergy * 0.008;
+
+    if (shortEnergy < longEnergy * 0.62) {
+      songPart = 'BREAK';
+    } else if (shortEnergy > longEnergy * 1.28 && outBass > 0.45) {
+      songPart = 'DROP';
+    } else if (shortEnergy > longEnergy * 1.08 && outHigh > outBass * 0.85) {
+      songPart = 'BUILD';
+    } else {
+      songPart = 'GROOVE';
+    }
+  }
+
   if (prevPart !== 'DROP' && songPart === 'DROP' && st.dropBlinder) {
     dropFlashTimer = 10;
   }
   if (dropFlashTimer > 0) dropFlashTimer--;
 
-  // HUD Balken & Badge aktualisieren
-  document.getElementById('m-bass').style.height = Math.min(100, lvlBass * 75) + '%';
-  document.getElementById('m-mid').style.height  = Math.min(100, lvlMid * 75) + '%';
-  document.getElementById('m-high').style.height = Math.min(100, lvlHigh * 75) + '%';
-  document.getElementById('m-strb').style.height = Math.min(100, lvlStrobe * 100) + '%';
+  // HUD Pegel & Gate-Linien aktualisieren
+  document.getElementById('m-bass').style.height = Math.min(100, rb * 85) + '%';
+  document.getElementById('m-mid').style.height  = Math.min(100, rm * 85) + '%';
+  document.getElementById('m-high').style.height = Math.min(100, rh * 85) + '%';
+  document.getElementById('m-strb').style.height = Math.min(100, peakRaw * 85) + '%';
+
+  document.getElementById('g-line-bass').style.bottom = Math.min(98, Math.max(st.masterGate, st.gateBass) * 85) + '%';
+  document.getElementById('g-line-mid').style.bottom  = Math.min(98, Math.max(st.masterGate, st.gateMid) * 85) + '%';
+  document.getElementById('g-line-high').style.bottom = Math.min(98, Math.max(st.masterGate, st.gateHigh) * 85) + '%';
+  document.getElementById('g-line-strb').style.bottom = Math.min(98, st.gateStrobe * 85) + '%';
 
   const badge = document.getElementById('part-badge');
   badge.textContent = songPart;
-  if (songPart === 'DROP') { badge.style.background = 'rgba(255,43,208,0.28)'; badge.style.color = '#ff2bd0'; }
+  if (songPart === 'IDLE') { badge.style.background = 'rgba(255,255,255,0.08)'; badge.style.color = '#8e8ca8'; }
+  else if (songPart === 'DROP') { badge.style.background = 'rgba(255,43,208,0.28)'; badge.style.color = '#ff2bd0'; }
   else if (songPart === 'BREAK') { badge.style.background = 'rgba(147,144,176,0.2)'; badge.style.color = '#b8b5d1'; }
   else if (songPart === 'BUILD') { badge.style.background = 'rgba(255,230,0,0.22)'; badge.style.color = '#ffe600'; }
   else { badge.style.background = 'rgba(61,255,200,0.18)'; badge.style.color = '#3dffc8'; }
@@ -500,7 +554,6 @@ controls.enableDamping = true;
 controls.target.set(0, 3.2, 0);
 controls.maxPolarAngle = Math.PI * 0.49;
 
-// Bühne & Traversen-Rigg (Front, Back, Mid & Floor)
 const stageFloor = new THREE.Mesh(
   new THREE.BoxGeometry(19, 0.4, 11),
   new THREE.MeshStandardMaterial({ color: 0x0d0b1a, roughness: 0.35, metalness: 0.6 })
@@ -515,13 +568,11 @@ scene.add(grid);
 scene.add(new THREE.AmbientLight(0x2a2450, 1.4));
 
 const trussMat = new THREE.MeshStandardMaterial({ color: 0x44485c, metalness: 0.8, roughness: 0.3 });
-// Back-Truss & Mid-Truss
 [-2.6, 0.4].forEach(z => {
   const tr = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.28, 0.28), trussMat);
   tr.position.set(0, 7.2, z);
   scene.add(tr);
 });
-// 4 Vertikale Tower
 [-7.5, 7.5].forEach(x => {
   [-2.6, 0.4].forEach(z => {
     const tw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 7.4, 0.28), trussMat);
@@ -530,8 +581,7 @@ const trussMat = new THREE.MeshStandardMaterial({ color: 0x44485c, metalness: 0.
   });
 });
 
-// --- SCHEINWERFER-GRUPPEN ERSTELLEN ---
-// Gruppen: 'bass' (Tiefen), 'mid' (Mitten), 'high' (Höhen), 'strobe' (Strobe/Blinder-Bars)
+// --- SCHEINWERFER-GRUPPEN ---
 const fixtures = [];
 
 function createMovingHead({ x, y, z, isFloor, normX, group, beamRadius = 1.15 }) {
@@ -578,7 +628,7 @@ function createMovingHead({ x, y, z, isFloor, normX, group, beamRadius = 1.15 })
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
@@ -588,31 +638,29 @@ function createMovingHead({ x, y, z, isFloor, normX, group, beamRadius = 1.15 })
   tiltGroup.add(beamMesh);
 
   fixtures.push({
-    type: 'mh', group, root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
+    group, root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
     isFloor, normX, curPan: 0, curTilt: 0.3
   });
 }
 
-// 1. GRUPPE TIEFEN (BASS): 4 fette Wash/Beam Moving Heads hinten oben + 4 Floor-Bass-Heads
+// Tiefen (Farbe 1): 8 Moving Heads
 for (let i = 0; i < 4; i++) {
   const nx = (i / 3) * 2 - 1;
   createMovingHead({ x: nx * 5.6, y: 6.98, z: -2.6, isFloor: false, normX: nx, group: 'bass', beamRadius: 1.45 });
   createMovingHead({ x: nx * 4.8, y: 0.08, z: -2.2, isFloor: true,  normX: nx, group: 'bass', beamRadius: 1.35 });
 }
-
-// 2. GRUPPE MITTEN (MID): 6 Spot Moving Heads an der vorderen Traverse
+// Mitten (Farbe 2): 6 Spot Moving Heads
 for (let i = 0; i < 6; i++) {
   const nx = (i / 5) * 2 - 1;
   createMovingHead({ x: nx * 6.2, y: 6.98, z: 0.4, isFloor: false, normX: nx, group: 'mid', beamRadius: 1.05 });
 }
-
-// 3. GRUPPE HÖHEN (HIGH): 6 schnelle, spitze Beam-Heads am Bühnenrand & den Towern
+// Höhen (Farbe 2): 6 spitze Beam-Heads
 for (let i = 0; i < 6; i++) {
   const nx = (i / 5) * 2 - 1;
   createMovingHead({ x: nx * 6.4, y: 0.08, z: 2.8, isFloor: true, normX: nx, group: 'high', beamRadius: 0.72 });
 }
 
-// 4. GRUPPE STROBE / BLINDER BARS (6 LED-Strobe-Panels an der Traverse)
+// Strobe Bars (Reines Weiß)
 const strobes = [];
 for (let i = 0; i < 6; i++) {
   const nx = (i / 5) * 2 - 1;
@@ -621,7 +669,6 @@ for (let i = 0; i < 6; i++) {
   bar.position.set(nx * 5.2, 6.55, -2.55);
   scene.add(bar);
 
-  // Strobe-Flächen-Glow
   const glowMat = new THREE.MeshBasicMaterial({
     color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
   });
@@ -629,17 +676,17 @@ for (let i = 0; i < 6; i++) {
   glowPlane.position.set(nx * 5.2, 6.2, -2.3);
   scene.add(glowPlane);
 
-  strobes.push({ mat, glowMat, idx: i });
+  strobes.push({ mat, glowMat });
 }
 
-// --- SHOW-STEUERUNG: GRUPPEN-DIMMER & SONGPART PAN/TILT ---
+// --- SHOW-STEUERUNG ---
 let movePhase = 0;
 
 function updateShow(dt, frameCount) {
   const isBlinder = st.blinder || dropFlashTimer > 0;
   const strobeFlicker = (frameCount % 3 === 0);
 
-  // 1. Strobe-Gruppe updaten
+  // 1. Strobe-Gruppe (reines Weiß)
   for (let i = 0; i < strobes.length; i++) {
     const s = strobes[i];
     if (st.blackout) {
@@ -648,37 +695,36 @@ function updateShow(dt, frameCount) {
     } else if (isBlinder) {
       s.mat.color.setHex(0xffffff);
       s.glowMat.opacity = 0.75;
-    } else if (lvlStrobe > 0.45 && strobeFlicker && ((i + frameCount) % 2 === 0)) {
+    } else if (outStrobe > 0.05 && strobeFlicker && ((i + frameCount) % 2 === 0)) {
       s.mat.color.setHex(0xffffff);
-      s.glowMat.opacity = 0.65 * lvlStrobe;
+      s.glowMat.opacity = 0.7 * outStrobe;
     } else {
       s.mat.color.setHex(0x141420);
       s.glowMat.opacity = 0;
     }
   }
 
-  // 2. Songpart-Geschwindigkeit für Pan & Tilt (völlig unabhängig vom einzelnen Kick!)
-  let partSpeedMult = 1.0;
-  let partAmpMult = 1.0;
-  if (songPart === 'BREAK')  { partSpeedMult = 0.35; partAmpMult = 0.45; }
-  if (songPart === 'BUILD')  { partSpeedMult = 0.85; partAmpMult = 0.75; }
-  if (songPart === 'GROOVE') { partSpeedMult = 1.00; partAmpMult = 0.90; }
-  if (songPart === 'DROP')   { partSpeedMult = 1.65; partAmpMult = 1.25; }
+  // 2. Pan & Tilt: Wenn IDLE (unter Gate), bewegen sich Scheinwerfer NICHT wild rum!
+  let partSpeedMult = 0;
+  let partAmpMult = 0;
+  if (songPart === 'IDLE')        { partSpeedMult = 0.0;  partAmpMult = 0.0; }
+  else if (songPart === 'BREAK')  { partSpeedMult = 0.35; partAmpMult = 0.45; }
+  else if (songPart === 'BUILD')  { partSpeedMult = 0.85; partAmpMult = 0.75; }
+  else if (songPart === 'GROOVE') { partSpeedMult = 1.00; partAmpMult = 0.90; }
+  else if (songPart === 'DROP')   { partSpeedMult = 1.60; partAmpMult = 1.25; }
 
   movePhase += dt * st.moveSpeed * partSpeedMult;
 
-  // 3. Moving Heads nach Gruppe (Tiefen / Mitten / Höhen) & Songpart steuern
+  // 3. Moving Heads: Maximal 2 Farben (col1 = Tiefen, col2 = Mitten & Höhen)
   for (let i = 0; i < fixtures.length; i++) {
     const f = fixtures[i];
 
-    // Gruppen-Pegel & Farbe bestimmen
     let grpLevel = 0;
-    let grpColor = st.cBass;
-    if (f.group === 'bass')      { grpLevel = lvlBass; grpColor = st.cBass; }
-    else if (f.group === 'mid')  { grpLevel = lvlMid;  grpColor = st.cMid; }
-    else if (f.group === 'high') { grpLevel = lvlHigh; grpColor = st.cHigh; }
+    let grpColor = st.col1;
+    if (f.group === 'bass')      { grpLevel = outBass; grpColor = st.col1; }
+    else if (f.group === 'mid')  { grpLevel = outMid;  grpColor = st.col2; }
+    else if (f.group === 'high') { grpLevel = outHigh; grpColor = st.col2; }
 
-    // Helligkeit / Dimmer der Gruppe
     if (st.blackout) {
       f.beamMat.opacity = 0;
       f.lensMat.color.setHex(0x111115);
@@ -686,51 +732,47 @@ function updateShow(dt, frameCount) {
       f.lensMat.color.setHex(0xffffff);
       f.beamMat.color.setHex(0xffffff);
       f.beamMat.opacity = 0.9;
+    } else if (grpLevel <= 0) {
+      // Unterhalb des Schwellenwerts: komplett aus!
+      f.beamMat.opacity = 0;
+      f.lensMat.color.setHex(0x13131c);
     } else {
       f.lensMat.color.set(grpColor);
       f.beamMat.color.set(grpColor);
-      // Scheinwerfer leuchten nur so hell wie ihr Frequenzband gerade spielt!
-      const intensity = Math.min(1.0, Math.pow(grpLevel, 1.15));
-      f.beamMat.opacity = intensity * st.fogOpacity * 1.35;
-      if (intensity < 0.08) f.lensMat.color.setHex(0x151520);
+      const intensity = Math.min(1.0, Math.pow(grpLevel, 1.1));
+      f.beamMat.opacity = intensity * st.fogOpacity * 1.4;
     }
 
-    // Beam-Breite reagiert dezent auf das jeweilige Band
     const bw = st.beamWidth * (0.8 + grpLevel * 0.45);
     f.beamMesh.scale.set(bw, 1, bw);
 
-    // PAN & TILT: Rein vom Songpart & gewählten Move-Programm gesteuert (kein Beat-Zappeln!)
-    let targetPan = 0;
+    let targetPan = f.normX * st.panRange * 0.4; // Ruheposition bei IDLE
     let targetTilt = st.tiltBase;
 
-    const mode = st.moveMode === 'songpart'
-      ? (songPart === 'BREAK' ? 'sweep' : songPart === 'BUILD' ? 'fan' : songPart === 'DROP' ? 'cross' : 'wave')
-      : st.moveMode;
+    if (songPart !== 'IDLE') {
+      const mode = st.moveMode === 'songpart'
+        ? (songPart === 'BREAK' ? 'sweep' : songPart === 'BUILD' ? 'fan' : songPart === 'DROP' ? 'cross' : 'wave')
+        : st.moveMode;
 
-    if (mode === 'sweep') {
-      // Ruhiges, majestätisches Schwenken (Break / Intro)
-      targetPan  = Math.sin(movePhase * 0.7 + f.normX * 0.5) * st.panRange * partAmpMult;
-      targetTilt = st.tiltBase + Math.cos(movePhase * 0.5) * 0.18;
-    } else if (mode === 'fan') {
-      // Symmetrischer Fächer (Build-Up)
-      const spread = 0.45 + Math.sin(movePhase * 0.9) * 0.45;
-      targetPan  = f.normX * st.panRange * spread * partAmpMult;
-      targetTilt = st.tiltBase + Math.sin(movePhase * 0.7) * 0.25;
-    } else if (mode === 'wave') {
-      // Fließende Welle über die Bühne (Groove)
-      targetPan  = Math.sin(movePhase * 1.1 + f.normX * 1.8) * st.panRange * 0.85 * partAmpMult;
-      targetTilt = st.tiltBase + Math.sin(movePhase * 1.3 + f.normX * 2.2) * 0.38 * partAmpMult;
-    } else if (mode === 'cross') {
-      // Große X-Kreuz-Bewegungen & Flyouts (Drop)
-      targetPan  = -f.normX * st.panRange * Math.sin(movePhase * 1.2) * partAmpMult;
-      targetTilt = st.tiltBase + Math.cos(movePhase * 1.5 + (f.isFloor ? Math.PI : 0)) * 0.45;
-    } else if (mode === 'stat') {
-      // Feste Position (nur Dimmer-Show)
-      targetPan  = f.normX * st.panRange * 0.45;
-      targetTilt = st.tiltBase;
+      if (mode === 'sweep') {
+        targetPan  = Math.sin(movePhase * 0.7 + f.normX * 0.5) * st.panRange * partAmpMult;
+        targetTilt = st.tiltBase + Math.cos(movePhase * 0.5) * 0.18;
+      } else if (mode === 'fan') {
+        const spread = 0.45 + Math.sin(movePhase * 0.9) * 0.45;
+        targetPan  = f.normX * st.panRange * spread * partAmpMult;
+        targetTilt = st.tiltBase + Math.sin(movePhase * 0.7) * 0.25;
+      } else if (mode === 'wave') {
+        targetPan  = Math.sin(movePhase * 1.1 + f.normX * 1.8) * st.panRange * 0.85 * partAmpMult;
+        targetTilt = st.tiltBase + Math.sin(movePhase * 1.3 + f.normX * 2.2) * 0.38 * partAmpMult;
+      } else if (mode === 'cross') {
+        targetPan  = -f.normX * st.panRange * Math.sin(movePhase * 1.2) * partAmpMult;
+        targetTilt = st.tiltBase + Math.cos(movePhase * 1.5 + (f.isFloor ? Math.PI : 0)) * 0.45;
+      } else if (mode === 'stat') {
+        targetPan  = f.normX * st.panRange * 0.45;
+        targetTilt = st.tiltBase;
+      }
     }
 
-    // Butterweiche Servo-Interpolation
     f.curPan  += (targetPan  - f.curPan)  * 0.045;
     f.curTilt += (targetTilt - f.curTilt) * 0.045;
 
@@ -771,31 +813,39 @@ window.addEventListener('resize', () => {
 });
 
 const palSel = document.getElementById('pal-sel');
-const cB = document.getElementById('c-bass');
-const cM = document.getElementById('c-mid');
-const cH = document.getElementById('c-high');
+const c1El = document.getElementById('c1');
+const c2El = document.getElementById('c2');
+
+function applyPaletteColors() {
+  c1El.value = st.col1;
+  c2El.value = st.col2;
+  document.getElementById('m-bass').style.background = st.col1;
+  document.getElementById('m-mid').style.background  = st.col2;
+  document.getElementById('m-high').style.background = st.col2;
+}
+applyPaletteColors();
 
 palSel.onchange = () => {
   if (palSel.value === 'custom') return;
   const p = PALETTES[Number(palSel.value)];
-  [st.cBass, st.cMid, st.cHigh] = p;
-  cB.value = p[0]; cM.value = p[1]; cH.value = p[2];
+  [st.col1, st.col2] = p;
+  applyPaletteColors();
 };
 
-[cB, cM, cH].forEach((el, idx) => {
-  el.oninput = () => {
-    if (idx === 0) st.cBass = el.value;
-    if (idx === 1) st.cMid = el.value;
-    if (idx === 2) st.cHigh = el.value;
-    palSel.value = 'custom';
-  };
-});
+c1El.oninput = () => { st.col1 = c1El.value; palSel.value = 'custom'; applyPaletteColors(); };
+c2El.oninput = () => { st.col2 = c2El.value; palSel.value = 'custom'; applyPaletteColors(); };
+
+document.getElementById('b-swap-col').onclick = () => {
+  [st.col1, st.col2] = [st.col2, st.col1];
+  palSel.value = 'custom';
+  applyPaletteColors();
+};
 
 document.getElementById('b-rand-col').onclick = () => {
   const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
-  st.cBass = rh(); st.cMid = rh(); st.cHigh = rh();
-  cB.value = st.cBass; cM.value = st.cMid; cH.value = st.cHigh;
+  st.col1 = rh(); st.col2 = rh();
   palSel.value = 'custom';
+  applyPaletteColors();
 };
 
 document.querySelectorAll('#move-btns button').forEach(b => {
@@ -810,15 +860,17 @@ const bind = (id, key, vid) => {
   const el = document.getElementById(id), vl = document.getElementById(vid);
   el.oninput = () => { st[key] = parseFloat(el.value); vl.textContent = st[key].toFixed(2).replace(/\.00$/, '.0'); };
 };
-bind('s-bass', 'gainBass', 'v-bass');
-bind('s-mid', 'gainMid', 'v-mid');
-bind('s-high', 'gainHigh', 'v-high');
-bind('s-sthr', 'strobeThresh', 'v-sthr');
-bind('s-pan', 'panRange', 'v-pan');
-bind('s-tilt', 'tiltBase', 'v-tilt');
-bind('s-mspd', 'moveSpeed', 'v-mspd');
-bind('s-beam', 'beamWidth', 'v-beam');
-bind('s-fog', 'fogOpacity', 'v-fog');
+bind('s-mgate', 'masterGate', 'v-mgate');
+bind('s-gbass', 'gateBass', 'v-gbass');
+bind('s-gmid',  'gateMid',  'v-gmid');
+bind('s-ghigh', 'gateHigh', 'v-ghigh');
+bind('s-gstrb', 'gateStrobe', 'v-gstrb');
+bind('s-gain',  'masterGain', 'v-gain');
+bind('s-pan',   'panRange', 'v-pan');
+bind('s-tilt',  'tiltBase', 'v-tilt');
+bind('s-mspd',  'moveSpeed', 'v-mspd');
+bind('s-beam',  'beamWidth', 'v-beam');
+bind('s-fog',   'fogOpacity', 'v-fog');
 
 const bl = document.getElementById('b-blinder');
 bl.onmousedown = () => st.blinder = true;
@@ -830,7 +882,6 @@ const tog = (id, key) => {
   const b = document.getElementById(id);
   b.onclick = () => { st[key] = !st[key]; b.classList.toggle('fx-on', st[key]); };
 };
-document.getElementById('b-strobe').classList.add('fx-on');
 tog('b-strobe', 'autoStrobe');
 tog('b-blackout', 'blackout');
 tog('b-auto-drop', 'dropBlinder');
