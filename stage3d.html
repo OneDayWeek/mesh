@@ -3,16 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Stage v0.2.1 – Live Pixelmap & Moving Heads</title>
+<title>Mesh 3D Lichtpult v0.3.0 – Fixture Gruppen & Songpart Moves</title>
 <style>
   :root {
     --bg: #05030f;
-    --panel: rgba(14, 11, 28, 0.92);
+    --panel: rgba(14, 11, 28, 0.90);
     --border: rgba(255, 255, 255, 0.14);
     --text: #f2f1fa;
     --muted: #9390b0;
     --accent: #3dffc8;
     --accent2: #ff2bd0;
+    --amber: #ffb703;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   body {
@@ -25,7 +26,8 @@
   }
   #three-wrap { position: fixed; inset: 0; z-index: 1; }
 
-  #pixelmap-box {
+  /* Songpart & Pegel-Monitor oben links */
+  #hud-box {
     position: fixed;
     top: 12px;
     left: 12px;
@@ -33,93 +35,60 @@
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 6px;
+    padding: 8px 10px;
     backdrop-filter: blur(10px);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
+    min-width: 195px;
   }
-  #pixelmap-box span {
-    font-size: 9px;
-    text-transform: uppercase;
-    letter-spacing: 0.9px;
-    color: var(--muted);
+  .hud-top {
     display: flex;
     justify-content: space-between;
-    gap: 8px;
+    align-items: center;
+    font-size: 10px;
+    letter-spacing: 0.8px;
+    color: var(--muted);
   }
-  #src-canvas {
-    width: 150px;
-    height: 84px;
-    border-radius: 6px;
-    background: #000;
-    display: block;
+  #part-badge {
+    font-weight: 800;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(61, 255, 200, 0.15);
+    color: var(--accent);
+  }
+  .meters {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    font-size: 9px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .m-bar-wrap {
+    height: 26px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 4px;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    margin-bottom: 2px;
+  }
+  .m-bar {
+    width: 100%;
+    height: 10%;
+    transition: height 0.05s linear;
   }
 
   #top-controls {
     position: fixed;
     top: 12px;
     right: 12px;
-    z-index: 25;
+    z-index: 20;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-
-  /* v0.2.1: Großes, skalierbares & verschiebbares 2D-Pult Fenster */
-  #pult2d-drawer {
-    position: fixed;
-    top: 52px;
-    left: 12px;
-    width: min(920px, calc(100vw - 24px));
-    height: min(640px, calc(100vh - 70px));
-    z-index: 20;
-    background: #05030f;
-    border: 1.5px solid var(--accent);
-    border-radius: 12px;
-    box-shadow: 0 18px 50px rgba(0,0,0,0.85);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    resize: both;
-    transition: opacity 0.2s, transform 0.2s;
-  }
-  #pult2d-drawer.fullscreen-2d {
-    top: 48px !important;
-    left: 8px !important;
-    width: calc(100vw - 16px) !important;
-    height: calc(100vh - 56px) !important;
-  }
-  #pult2d-drawer.closed {
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.96);
-  }
-  #pult2d-bar {
-    background: rgba(24, 19, 46, 0.98);
-    padding: 6px 10px;
-    font-size: 11px;
-    color: var(--accent);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid var(--border);
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  #iframe-wrap {
-    position: relative;
-    width: 100%;
-    flex: 1;
-    overflow: hidden;
-    background: #05030f;
-  }
-  #pult2d-frame {
-    width: 100%;
-    height: 100%;
-    border: none;
-    transform-origin: 0 0;
-    background: #05030f;
   }
 
   #desk {
@@ -134,9 +103,9 @@
     padding: 10px 12px;
     backdrop-filter: blur(14px);
     display: grid;
-    grid-template-columns: 1.15fr 1.2fr 1.2fr 1.1fr;
+    grid-template-columns: 1.1fr 1.25fr 1.25fr 1.1fr;
     gap: 10px;
-    max-height: 44vh;
+    max-height: 45vh;
     overflow-y: auto;
     transition: transform 0.25s ease, opacity 0.25s ease;
   }
@@ -178,7 +147,7 @@
 
   .slider-row {
     display: grid;
-    grid-template-columns: 64px 1fr 30px;
+    grid-template-columns: 68px 1fr 30px;
     align-items: center;
     gap: 6px;
     font-size: 11px;
@@ -209,108 +178,109 @@
     cursor: pointer;
   }
   input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; }
+  select {
+    background: rgba(20, 18, 40, 0.95);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 6px;
+    font-size: 11px;
+    outline: none;
+    flex: 1;
+  }
 
-  @media (max-width: 900px) {
-    #desk { grid-template-columns: 1fr 1fr; }
-  }
-  @media (max-width: 540px) {
-    #desk { grid-template-columns: 1fr; }
-    #src-canvas { width: 112px; height: 63px; }
-  }
+  @media (max-width: 920px) { #desk { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 540px) { #desk { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 
 <div id="three-wrap"></div>
 
-<div id="pixelmap-box">
-  <span>Input: <b id="sync-status" style="color:#3dffc8">2D-Pult (Lädt...)</b> <span style="opacity:0.6">v0.2.1</span></span>
-  <canvas id="src-canvas" width="96" height="54"></canvas>
+<!-- SONGPART & GRUPPEN PEGEL MONITOR -->
+<div id="hud-box">
+  <div class="hud-top">
+    <span>v0.3.0 · SONGPART:</span>
+    <span id="part-badge">GROOVE</span>
+  </div>
+  <div class="meters">
+    <div><div class="m-bar-wrap"><div class="m-bar" id="m-bass" style="background:#ff2bd0"></div></div>TIEFEN</div>
+    <div><div class="m-bar-wrap"><div class="m-bar" id="m-mid" style="background:#3dffc8"></div></div>MITTEN</div>
+    <div><div class="m-bar-wrap"><div class="m-bar" id="m-high" style="background:#ffe600"></div></div>HÖHEN</div>
+    <div><div class="m-bar-wrap"><div class="m-bar" id="m-strb" style="background:#ffffff"></div></div>STROBE</div>
+  </div>
 </div>
 
 <div id="top-controls">
-  <button id="btn-toggle-2d" class="fx-on">2D-Pult öffnen/schließen</button>
   <button id="btn-cam-auto" class="fx-on">Auto-Kamera</button>
-  <button id="btn-cam-reset">Reset</button>
-  <button id="btn-ui">3D-Pult [H]</button>
-</div>
-
-<!-- GROSSES, VOLL SICHTBARES & ZOOMBARES 2D-PULT FENSTER -->
-<div id="pult2d-drawer">
-  <div id="pult2d-bar">
-    <span><b>MASTER 2D-PULT</b> (Audio-Input, 18 Modi & Drops hier einstellen)</span>
-    <div class="row">
-      <span style="color:var(--muted);font-size:10px;">Zoom:</span>
-      <button data-zoom="1.0" class="zoom-btn active" style="padding:2px 6px;font-size:10px;">100%</button>
-      <button data-zoom="0.85" class="zoom-btn" style="padding:2px 6px;font-size:10px;">85%</button>
-      <button data-zoom="0.7" class="zoom-btn" style="padding:2px 6px;font-size:10px;">70%</button>
-      <button id="btn-max-2d" style="padding:2px 7px;font-size:10px;">Vollbild</button>
-      <button id="btn-hide-2d" style="padding:2px 8px;font-size:10px;background:var(--accent);color:#05030f;font-weight:700;">Fertig / Ausblenden ✕</button>
-    </div>
-  </div>
-  <div id="iframe-wrap">
-    <iframe id="pult2d-frame" src="index.html" allow="microphone; display-capture"></iframe>
-  </div>
+  <button id="btn-cam-reset">Kamera Reset</button>
+  <button id="btn-ui">Pult [H]</button>
+  <button onclick="location.href='index.html'">← 2D Mesh</button>
 </div>
 
 <div id="desk">
-  <!-- 1. INPUT-QUELLE & FALLBACK -->
+  <!-- 1. AUDIO-QUELLE & FARBWELTEN -->
   <div class="sec">
-    <div class="sec-head"><span>Pixelmap-Quelle</span></div>
+    <div class="sec-head"><span>Audio-Input</span><span id="audio-stat">Demo</span></div>
     <div class="row">
-      <button id="src-2d" class="active">2D-Pult (Master)</button>
-      <button id="src-int">Intern (Fallback)</button>
+      <button id="b-mic">Mikrofon</button>
+      <button id="b-file">Datei</button>
+      <button id="b-sys" title="Desktop Systemton">Systemton</button>
+      <button id="b-demo" class="active">Demo</button>
+      <input type="file" id="f-in" accept="audio/*" hidden>
     </div>
-    <div class="sec-head" style="margin-top:2px;"><span>Interner Fallback-Modus</span></div>
-    <div class="row" id="gen-btns">
-      <button data-gen="0" class="active">3D Mesh</button>
-      <button data-gen="1">Tunnel</button>
-      <button data-gen="2">Laser</button>
-      <button data-gen="3">Plasma</button>
-    </div>
-    <div class="row" style="margin-top:2px;">
-      <input type="color" id="c1" value="#3a1cff">
-      <input type="color" id="c2" value="#ff2bd0">
-      <input type="color" id="c3" value="#3dffc8">
-      <button id="b-rand-col">🎲</button>
+
+    <div class="sec-head" style="margin-top:2px;"><span>Gruppen-Farben (Bass / Mid / High)</span></div>
+    <div class="row">
+      <select id="pal-sel">
+        <option value="custom">Eigene Farben</option>
+        <option value="0" selected>Cyan / Magenta / Gelb</option>
+        <option value="1">Congo / Amber / Warm</option>
+        <option value="2">Rot / Weiß / Eisblau</option>
+        <option value="3">UV / Pink / Türkis</option>
+        <option value="4">Grün / Gold / Weiß</option>
+      </select>
+      <input type="color" id="c-bass" value="#ff2bd0" title="Tiefen-Farbe">
+      <input type="color" id="c-mid" value="#3dffc8" title="Mitten-Farbe">
+      <input type="color" id="c-high" value="#ffe600" title="Höhen-Farbe">
+      <button id="b-rand-col" title="Zufallsfarben">🎲</button>
     </div>
   </div>
 
-  <!-- 2. PIXELMAP-SIGNAL-REAKTIVITÄT -->
+  <!-- 2. SCHEINWERFER-GRUPPEN & FREQUENZ-DIMMER -->
   <div class="sec">
-    <div class="sec-head"><span>Licht-Reaktivität (aus Bild)</span><span id="energy-badge" style="color:var(--accent)">GROOVE</span></div>
-    <div class="slider-row"><span>Beam-Boost</span><input type="range" id="s-bass" min="0" max="2.5" step="0.05" value="1.3"><span class="val" id="v-bass">1.3</span></div>
-    <div class="slider-row"><span>Pan-Dynamik</span><input type="range" id="s-mid" min="0" max="2.5" step="0.05" value="1.1"><span class="val" id="v-mid">1.1</span></div>
-    <div class="slider-row"><span>Tilt-Dynamik</span><input type="range" id="s-high" min="0" max="2.5" step="0.05" value="1.1"><span class="val" id="v-high">1.1</span></div>
-    <div class="slider-row"><span>Wall-Power</span><input type="range" id="s-wallp" min="0.2" max="2.0" step="0.05" value="1.1"><span class="val" id="v-wallp">1.1</span></div>
+    <div class="sec-head"><span>Scheinwerfer-Gruppen (Dimmer)</span></div>
+    <div class="slider-row"><span style="color:#ff2bd0">● Tiefen</span><input type="range" id="s-bass" min="0" max="2.5" step="0.05" value="1.3"><span class="val" id="v-bass">1.3</span></div>
+    <div class="slider-row"><span style="color:#3dffc8">● Mitten</span><input type="range" id="s-mid" min="0" max="2.5" step="0.05" value="1.15"><span class="val" id="v-mid">1.15</span></div>
+    <div class="slider-row"><span style="color:#ffe600">● Höhen</span><input type="range" id="s-high" min="0" max="2.5" step="0.05" value="1.2"><span class="val" id="v-high">1.2</span></div>
+    <div class="slider-row"><span>Strobe-Schwelle</span><input type="range" id="s-sthr" min="0.4" max="1.6" step="0.05" value="0.95"><span class="val" id="v-sthr">0.95</span></div>
   </div>
 
-  <!-- 3. SMOOTH MOVING HEADS -->
+  <!-- 3. PAN & TILT (NUR SONGPART-GESTEUERT, KEIN BEAT-GEZAPPEL!) -->
   <div class="sec">
-    <div class="sec-head"><span>Moving Heads (Pan / Tilt)</span></div>
+    <div class="sec-head"><span>Pan / Tilt (Songpart-Bewegung)</span></div>
     <div class="row" id="move-btns">
-      <button data-mv="smart" class="active">Smart-Flow</button>
+      <button data-mv="songpart" class="active">Auto-Songpart</button>
+      <button data-mv="sweep">Slow-Sweep</button>
       <button data-mv="fan">Fächer</button>
-      <button data-mv="wave">Welle</button>
-      <button data-mv="cross">Kreuz</button>
-      <button data-mv="flyout">Flyout</button>
+      <button data-mv="cross">X-Cross</button>
+      <button data-mv="stat">Statisch</button>
     </div>
     <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.5" step="0.05" value="0.95"><span class="val" id="v-pan">0.95</span></div>
-    <div class="slider-row"><span>Tilt-Höhe</span><input type="range" id="s-tilt" min="-0.5" max="1.0" step="0.05" value="0.3"><span class="val" id="v-tilt">0.3</span></div>
-    <div class="slider-row"><span>Weichheit</span><input type="range" id="s-smooth" min="0.02" max="0.25" step="0.01" value="0.06"><span class="val" id="v-smooth">0.06</span></div>
+    <div class="slider-row"><span>Tilt-Höhe</span><input type="range" id="s-tilt" min="-0.5" max="1.0" step="0.05" value="0.32"><span class="val" id="v-tilt">0.32</span></div>
+    <div class="slider-row"><span>Move-Tempo</span><input type="range" id="s-mspd" min="0.1" max="2.0" step="0.05" value="0.65"><span class="val" id="v-mspd">0.65</span></div>
   </div>
 
-  <!-- 4. BÜHNE & LIVE-FX -->
+  <!-- 4. LIVE-PULT & SHOW-FX -->
   <div class="sec">
-    <div class="sec-head"><span>Bühne & Live-FX</span></div>
+    <div class="sec-head"><span>Live-Pult & FX</span></div>
     <div class="row">
       <button id="b-blinder" class="blinder">Blinder [Space]</button>
-      <button id="b-strobe">Strobe [S]</button>
+      <button id="b-strobe">Auto-Strobe [S]</button>
       <button id="b-blackout">Blackout [B]</button>
-      <button id="b-wall" class="fx-on">LED-Wall</button>
-      <button id="b-floor" class="fx-on">Floor-Heads</button>
+      <button id="b-auto-drop" class="fx-on">Drop-Blinder</button>
     </div>
-    <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.4" max="2.2" step="0.05" value="1.0"><span class="val" id="v-beam">1.0</span></div>
+    <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.5" max="2.2" step="0.05" value="1.05"><span class="val" id="v-beam">1.05</span></div>
     <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.1" max="1.0" step="0.05" value="0.55"><span class="val" id="v-fog">0.55</span></div>
   </div>
 </div>
@@ -328,175 +298,193 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+const PALETTES = [
+  ['#ff2bd0', '#3dffc8', '#ffe600'], // 0 Cyan / Magenta / Gelb
+  ['#3a1cff', '#ff9100', '#ffd166'], // 1 Congo / Amber / Warm
+  ['#ff0033', '#ffffff', '#00d4ff'], // 2 Rot / Weiß / Eisblau
+  ['#6a00f4', '#ff007f', '#00f5d4'], // 3 UV / Pink / Türkis
+  ['#00e676', '#ffea00', '#ffffff']  // 4 Grün / Gold / Weiß
+];
+
 const st = {
-  use2DPult: true,
-  gen: 0,
-  c1: '#3a1cff',
-  c2: '#ff2bd0',
-  c3: '#3dffc8',
-  bassGain: 1.3,
-  midGain: 1.1,
-  highGain: 1.1,
-  wallPower: 1.1,
-  move: 'smart',
+  cBass: '#ff2bd0',
+  cMid: '#3dffc8',
+  cHigh: '#ffe600',
+  gainBass: 1.3,
+  gainMid: 1.15,
+  gainHigh: 1.2,
+  strobeThresh: 0.95,
+  moveMode: 'songpart',
   panRange: 0.95,
-  tiltBase: 0.3,
-  smooth: 0.06,
-  beamWidth: 1.0,
+  tiltBase: 0.32,
+  moveSpeed: 0.65,
+  beamWidth: 1.05,
   fogOpacity: 0.55,
   blinder: false,
-  strobe: false,
+  autoStrobe: true,
   blackout: false,
-  showWall: true,
-  showFloor: true,
-  autoCam: true
+  dropBlinder: true,
+  autoCam: true,
+  srcMode: 'demo'
 };
 
-// --- PIXELMAP CANVAS & DIREKT-ABGRIFF AUS DEM 2D-PULT ---
-const srcCanvas = document.getElementById('src-canvas');
-const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
-const SW = 96, SH = 54;
-const pultFrame = document.getElementById('pult2d-frame');
-const syncStatus = document.getElementById('sync-status');
+// --- AUDIO ENGINE (MIKROFON, DATEI, SYSTEMTON, DEMO) ---
+let actx, analyser, freqData, micStream, audioEl, fileSrc;
 
-function grab2DPultCanvas() {
-  if (!st.use2DPult || !pultFrame || !pultFrame.contentWindow) return false;
+function initAudio() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = actx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.78;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+  }
+  if (actx.state === 'suspended') actx.resume();
+}
+
+function setAudioButtons(id, label) {
+  ['b-mic', 'b-file', 'b-sys', 'b-demo'].forEach(k => document.getElementById(k).classList.toggle('active', k === id));
+  document.getElementById('audio-stat').textContent = label;
+}
+
+document.getElementById('b-mic').onclick = async () => {
   try {
-    const doc = pultFrame.contentWindow.document;
-    const canvases = Array.from(doc.querySelectorAll('canvas'));
-    let best = null, maxArea = 0;
-    for (const c of canvases) {
-      const area = c.width * c.height;
-      if (area > maxArea) { maxArea = area; best = c; }
-    }
-    if (best && best.width > 0 && best.height > 0) {
-      sctx.drawImage(best, 0, 0, SW, SH);
-      return true;
-    }
+    initAudio();
+    if (audioEl) audioEl.pause();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    actx.createMediaStreamSource(micStream).connect(analyser);
+    st.srcMode = 'mic';
+    setAudioButtons('b-mic', 'Mikrofon');
+  } catch (e) { alert('Mikrofon nicht verfügbar'); }
+};
+
+document.getElementById('b-sys').onclick = async () => {
+  try {
+    initAudio();
+    if (audioEl) audioEl.pause();
+    const sysStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    const audioTracks = sysStream.getAudioTracks();
+    if (!audioTracks.length) { alert('Bitte beim Teilen "Audio teilen" anhaken!'); return; }
+    actx.createMediaStreamSource(new MediaStream(audioTracks)).connect(analyser);
+    st.srcMode = 'sys';
+    setAudioButtons('b-sys', 'Systemton');
   } catch (e) {}
-  return false;
-}
+};
 
-// --- VISUELLE ENERGIE & FARB-ANALYSE ---
-let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
-let avgEnergy = 0.25, songSection = 'GROOVE';
-
-function analyzePixelEnergy(pixels) {
-  let centerLum = 0, midLum = 0, highFlash = 0;
-  let cCount = 0, mCount = 0, hCount = 0;
-
-  for (let y = 0; y < SH; y += 2) {
-    for (let x = 0; x < SW; x += 2) {
-      const idx = (y * SW + x) * 4;
-      const r = pixels[idx] / 255;
-      const g = pixels[idx + 1] / 255;
-      const b = pixels[idx + 2] / 255;
-      const lum = r * 0.3 + g * 0.59 + b * 0.11;
-
-      const distCenter = Math.abs(x - SW / 2) / (SW / 2);
-      if (distCenter < 0.35) { centerLum += lum; cCount++; }
-      else { midLum += lum; mCount++; }
-      if (lum > 0.78) highFlash += lum;
-      hCount++;
-    }
+document.getElementById('b-file').onclick = () => document.getElementById('f-in').click();
+document.getElementById('f-in').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  initAudio();
+  if (!audioEl) {
+    audioEl = new Audio();
+    audioEl.crossOrigin = 'anonymous';
+    fileSrc = actx.createMediaElementSource(audioEl);
+    fileSrc.connect(analyser);
+    analyser.connect(actx.destination);
   }
+  audioEl.src = URL.createObjectURL(file);
+  audioEl.play();
+  st.srcMode = 'file';
+  setAudioButtons('b-file', file.name.slice(0, 14));
+};
 
-  const rawBass = Math.min(2.0, (centerLum / Math.max(1, cCount)) * 2.2 * st.bassGain);
-  const rawMid  = Math.min(2.0, (midLum / Math.max(1, mCount)) * 2.4 * st.midGain);
-  const rawHigh = Math.min(2.0, (highFlash / Math.max(1, hCount)) * 5.0 * st.highGain);
+document.getElementById('b-demo').onclick = () => {
+  if (audioEl) audioEl.pause();
+  st.srcMode = 'demo';
+  setAudioButtons('b-demo', 'Demo');
+};
 
-  smoothBass += (rawBass - smoothBass) * 0.24;
-  smoothMid  += (rawMid  - smoothMid)  * 0.18;
-  smoothHigh += (rawHigh - smoothHigh) * 0.28;
+// --- FREQUENZ-ANALYSE & SONGPART-ERKENNUNG ---
+let lvlBass = 0, lvlMid = 0, lvlHigh = 0, lvlStrobe = 0;
+let longEnergy = 0.35, shortEnergy = 0.35;
+let songPart = 'GROOVE'; // BREAK | BUILD | GROOVE | DROP
+let dropFlashTimer = 0;
 
-  const curEnergy = smoothBass * 0.5 + smoothMid * 0.3 + smoothHigh * 0.2;
-  avgEnergy = avgEnergy * 0.985 + curEnergy * 0.015;
+function analyzeAudio(t) {
+  let rb = 0, rm = 0, rh = 0;
 
-  const badge = document.getElementById('energy-badge');
-  if (curEnergy > avgEnergy * 1.35 && smoothBass > 0.55) {
-    songSection = 'DROP';
-    badge.textContent = 'DROP / PEAK';
-    badge.style.color = '#ff2bd0';
-  } else if (curEnergy < avgEnergy * 0.7) {
-    songSection = 'CALM';
-    badge.textContent = 'BREAK / CALM';
-    badge.style.color = '#8e8ca8';
+  if (st.srcMode === 'demo' || !analyser) {
+    // Simuliert verschiedene Songparts (Break -> Build -> Drop -> Groove)
+    const cycle = (t * 0.08) % 1;
+    let mult = 1.0;
+    if (cycle < 0.22) mult = 0.35;       // Break
+    else if (cycle < 0.38) mult = 0.75 + (cycle - 0.22) * 3.0; // Build-up
+    else if (cycle < 0.68) mult = 1.35;  // Drop
+    else mult = 0.95;                    // Groove
+
+    const beat = (t * 2.1) % 1;
+    const kick = Math.pow(Math.max(0, 1 - beat * 3.2), 2.4);
+    const snare = Math.pow(Math.max(0, 1 - (((t * 1.05) + 0.5) % 1) * 4.0), 2.2);
+    const hat = Math.pow(Math.max(0, 1 - ((t * 4.2) % 1) * 5.0), 2.0);
+
+    rb = kick * mult;
+    rm = (snare * 0.8 + (Math.sin(t * 2.5) * 0.5 + 0.5) * 0.35) * mult;
+    rh = (hat * 0.85 + (Math.cos(t * 7.0) * 0.5 + 0.5) * 0.25) * mult;
   } else {
-    songSection = 'GROOVE';
-    badge.textContent = 'GROOVE';
-    badge.style.color = '#3dffc8';
+    analyser.getByteFrequencyData(freqData);
+    // Tiefen: 20 - 150 Hz
+    for (let i = 1; i <= 7; i++) rb += freqData[i]; rb = (rb / 7) / 255;
+    // Mitten: 150 - 2500 Hz
+    for (let i = 8; i <= 58; i++) rm += freqData[i]; rm = (rm / 51) / 255;
+    // Höhen: 2500 - 16000 Hz
+    for (let i = 59; i <= 170; i++) rh += freqData[i]; rh = (rh / 112) / 255;
   }
-}
 
-// --- INTERNER FALLBACK-GENERATOR ---
-function hexToRgb(h) {
-  const n = parseInt(h.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-function lerpHex(a, b, f) {
-  const ca = hexToRgb(a), cb = hexToRgb(b);
-  return `rgb(${Math.round(ca[0]+(cb[0]-ca[0])*f)},${Math.round(ca[1]+(cb[1]-ca[1])*f)},${Math.round(ca[2]+(cb[2]-ca[2])*f)})`;
-}
+  // Knackiges Ansprechen der Scheinwerfer-Dimmer (schnell hoch, sanft abklingend)
+  const tb = Math.min(1.6, rb * st.gainBass);
+  const tm = Math.min(1.6, rm * st.gainMid);
+  const th = Math.min(1.6, rh * st.gainHigh);
 
-function drawFallback(t) {
-  sctx.fillStyle = 'rgba(5, 3, 15, 0.25)';
-  sctx.fillRect(0, 0, SW, SH);
-  const pulse = Math.pow(Math.max(0, 1 - ((t * 2.0) % 1) * 3.0), 2.2);
+  lvlBass = tb > lvlBass ? tb : lvlBass * 0.82;
+  lvlMid  = tm > lvlMid  ? tm : lvlMid  * 0.84;
+  lvlHigh = th > lvlHigh ? th : lvlHigh * 0.78;
 
-  if (st.gen === 0) {
-    const rows = 8, cols = 12;
-    for (let r = 0; r < rows; r++) {
-      const ratio = r / (rows - 1);
-      const persp = Math.pow(ratio, 1.5);
-      const yBase = SH * 0.22 + persp * (SH * 0.75);
-      const rowW = SW * (0.25 + persp * 0.85);
-      sctx.strokeStyle = ratio < 0.4 ? st.c3 : ratio < 0.75 ? st.c2 : st.c1;
-      sctx.lineWidth = 1.3 + persp;
-      sctx.beginPath();
-      for (let c = 0; c <= cols; c++) {
-        const xn = (c / cols) * 2 - 1;
-        const x = SW / 2 + xn * (rowW / 2);
-        const y = yBase - (1 - Math.abs(xn)) * pulse * 18 * persp + Math.sin(xn * 4 + t * 2.2 + r) * 5 * persp;
-        c === 0 ? sctx.moveTo(x, y) : sctx.lineTo(x, y);
-      }
-      sctx.stroke();
-    }
-  } else if (st.gen === 1) {
-    for (let i = 0; i < 6; i++) {
-      const p = ((i / 6) + t * 0.3) % 1;
-      sctx.strokeStyle = lerpHex(st.c1, st.c3, p);
-      sctx.lineWidth = 2;
-      sctx.beginPath();
-      sctx.arc(SW / 2, SH / 2, p * SW * 0.5 * (0.85 + pulse * 0.3), 0, Math.PI * 2);
-      sctx.stroke();
-    }
-  } else if (st.gen === 2) {
-    for (let i = 0; i < 9; i++) {
-      const xn = (i / 8) * 2 - 1;
-      const spread = xn * 0.8 + Math.sin(t * 1.5) * 0.3;
-      sctx.strokeStyle = i % 2 === 0 ? st.c1 : st.c2;
-      sctx.lineWidth = 2;
-      sctx.beginPath();
-      sctx.moveTo(SW / 2, 2);
-      sctx.lineTo(SW / 2 + Math.sin(spread) * SW * 0.8, SH);
-      sctx.stroke();
-    }
+  // Strobe-Trigger bei harten Höhen/Snare-Peaks über Schwelle
+  const peakSignal = Math.max(lvlHigh, (lvlBass + lvlHigh) * 0.65);
+  lvlStrobe = (st.autoStrobe && peakSignal > st.strobeThresh) ? 1.0 : lvlStrobe * 0.65;
+
+  // Songpart-Erkennung (träge, damit Pan/Tilt ruhig & sinnvoll bleiben!)
+  const instantE = lvlBass * 0.5 + lvlMid * 0.3 + lvlHigh * 0.2;
+  shortEnergy = shortEnergy * 0.94 + instantE * 0.06;
+  longEnergy  = longEnergy  * 0.992 + instantE * 0.008;
+
+  const prevPart = songPart;
+  if (shortEnergy < longEnergy * 0.65) {
+    songPart = 'BREAK';
+  } else if (shortEnergy > longEnergy * 1.28 && lvlBass > 0.6) {
+    songPart = 'DROP';
+  } else if (shortEnergy > longEnergy * 1.08 && lvlHigh > lvlBass * 0.9) {
+    songPart = 'BUILD';
   } else {
-    for (let x = 0; x < SW; x += 3) {
-      const nx = x / SW;
-      const v = Math.sin(nx * 5 + t * 1.8) * 0.5 + 0.5;
-      sctx.fillStyle = v < 0.5 ? lerpHex(st.c1, st.c2, v * 2) : lerpHex(st.c2, st.c3, (v - 0.5) * 2);
-      const h = SH * (0.3 + pulse * 0.65);
-      sctx.fillRect(x, (SH - h) / 2, 3, h);
-    }
+    songPart = 'GROOVE';
   }
+
+  // Kurzer Blinder-Impuls beim Übergang in einen DROP
+  if (prevPart !== 'DROP' && songPart === 'DROP' && st.dropBlinder) {
+    dropFlashTimer = 10;
+  }
+  if (dropFlashTimer > 0) dropFlashTimer--;
+
+  // HUD Balken & Badge aktualisieren
+  document.getElementById('m-bass').style.height = Math.min(100, lvlBass * 75) + '%';
+  document.getElementById('m-mid').style.height  = Math.min(100, lvlMid * 75) + '%';
+  document.getElementById('m-high').style.height = Math.min(100, lvlHigh * 75) + '%';
+  document.getElementById('m-strb').style.height = Math.min(100, lvlStrobe * 100) + '%';
+
+  const badge = document.getElementById('part-badge');
+  badge.textContent = songPart;
+  if (songPart === 'DROP') { badge.style.background = 'rgba(255,43,208,0.28)'; badge.style.color = '#ff2bd0'; }
+  else if (songPart === 'BREAK') { badge.style.background = 'rgba(147,144,176,0.2)'; badge.style.color = '#b8b5d1'; }
+  else if (songPart === 'BUILD') { badge.style.background = 'rgba(255,230,0,0.22)'; badge.style.color = '#ffe600'; }
+  else { badge.style.background = 'rgba(61,255,200,0.18)'; badge.style.color = '#3dffc8'; }
 }
 
 // --- THREE.JS 3D BÜHNE ---
 const wrap = document.getElementById('three-wrap');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05030f);
-scene.fog = new THREE.FogExp2(0x05030f, 0.03);
+scene.fog = new THREE.FogExp2(0x05030f, 0.028);
 
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
 const defaultCamPos = new THREE.Vector3(0, 4.6, 15.2);
@@ -512,69 +500,57 @@ controls.enableDamping = true;
 controls.target.set(0, 3.2, 0);
 controls.maxPolarAngle = Math.PI * 0.49;
 
+// Bühne & Traversen-Rigg (Front, Back, Mid & Floor)
 const stageFloor = new THREE.Mesh(
-  new THREE.BoxGeometry(18, 0.4, 10),
+  new THREE.BoxGeometry(19, 0.4, 11),
   new THREE.MeshStandardMaterial({ color: 0x0d0b1a, roughness: 0.35, metalness: 0.6 })
 );
 stageFloor.position.set(0, -0.2, 0);
 scene.add(stageFloor);
 
-const grid = new THREE.GridHelper(36, 36, 0x26204a, 0x120f26);
+const grid = new THREE.GridHelper(38, 38, 0x26204a, 0x120f26);
 grid.position.y = -0.39;
 scene.add(grid);
 
 scene.add(new THREE.AmbientLight(0x2a2450, 1.4));
 
 const trussMat = new THREE.MeshStandardMaterial({ color: 0x44485c, metalness: 0.8, roughness: 0.3 });
-const topTruss = new THREE.Mesh(new THREE.BoxGeometry(15, 0.32, 0.32), trussMat);
-topTruss.position.set(0, 7.2, -1.5);
-scene.add(topTruss);
-
-[-7.3, 7.3].forEach(x => {
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(0.32, 7.4, 0.32), trussMat);
-  tower.position.set(x, 3.6, -1.5);
-  scene.add(tower);
+// Back-Truss & Mid-Truss
+[-2.6, 0.4].forEach(z => {
+  const tr = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.28, 0.28), trussMat);
+  tr.position.set(0, 7.2, z);
+  scene.add(tr);
+});
+// 4 Vertikale Tower
+[-7.5, 7.5].forEach(x => {
+  [-2.6, 0.4].forEach(z => {
+    const tw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 7.4, 0.28), trussMat);
+    tw.position.set(x, 3.6, z);
+    scene.add(tw);
+  });
 });
 
-// LED Pixel-Wall (16 x 9)
-const wallGroup = new THREE.Group();
-scene.add(wallGroup);
-const wallCols = 16, wallRows = 9;
-const wallPanels = [];
-const panelGeo = new THREE.BoxGeometry(0.72, 0.44, 0.1);
+// --- SCHEINWERFER-GRUPPEN ERSTELLEN ---
+// Gruppen: 'bass' (Tiefen), 'mid' (Mitten), 'high' (Höhen), 'strobe' (Strobe/Blinder-Bars)
+const fixtures = [];
 
-for (let r = 0; r < wallRows; r++) {
-  for (let c = 0; c < wallCols; c++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x111122 });
-    const mesh = new THREE.Mesh(panelGeo, mat);
-    const x = (c - (wallCols - 1) / 2) * 0.78;
-    const y = 1.2 + (wallRows - 1 - r) * 0.50;
-    mesh.position.set(x, y, -3.8);
-    wallGroup.add(mesh);
-    wallPanels.push({ mesh, mat, u: (c + 0.5) / wallCols, v: (r + 0.5) / wallRows });
-  }
-}
-
-// Moving Heads (8 Top + 6 Floor)
-const movingHeads = [];
-
-function createMovingHead(x, y, z, isFloor, normX) {
+function createMovingHead({ x, y, z, isFloor, normX, group, beamRadius = 1.15 }) {
   const root = new THREE.Group();
   root.position.set(x, y, z);
   scene.add(root);
 
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(0.45, 0.18, 0.45),
+    new THREE.BoxGeometry(0.44, 0.16, 0.44),
     new THREE.MeshStandardMaterial({ color: 0x1b1b26, metalness: 0.7, roughness: 0.3 })
   );
   root.add(base);
 
   const panGroup = new THREE.Group();
-  panGroup.position.y = isFloor ? 0.15 : -0.15;
+  panGroup.position.y = isFloor ? 0.14 : -0.14;
   root.add(panGroup);
 
   const yoke = new THREE.Mesh(
-    new THREE.BoxGeometry(0.52, 0.32, 0.12),
+    new THREE.BoxGeometry(0.5, 0.3, 0.11),
     new THREE.MeshStandardMaterial({ color: 0x262636 })
   );
   panGroup.add(yoke);
@@ -583,24 +559,24 @@ function createMovingHead(x, y, z, isFloor, normX) {
   panGroup.add(tiltGroup);
 
   const headMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.2, 0.42, 16),
+    new THREE.CylinderGeometry(0.15, 0.19, 0.4, 16),
     new THREE.MeshStandardMaterial({ color: 0x14141e, metalness: 0.8, roughness: 0.2 })
   );
   tiltGroup.add(headMesh);
 
-  const lensMat = new THREE.MeshBasicMaterial({ color: 0x3dffc8 });
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.15, 16), lensMat);
-  lens.position.y = isFloor ? 0.215 : -0.215;
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.14, 16), lensMat);
+  lens.position.y = isFloor ? 0.205 : -0.205;
   lens.rotation.x = isFloor ? -Math.PI / 2 : Math.PI / 2;
   tiltGroup.add(lens);
 
-  const beamLen = 14.0;
-  const beamGeo = new THREE.ConeGeometry(1.15, beamLen, 24, 1, true);
+  const beamLen = 14.5;
+  const beamGeo = new THREE.ConeGeometry(beamRadius, beamLen, 24, 1, true);
   beamGeo.translate(0, -beamLen / 2, 0);
   if (isFloor) beamGeo.rotateX(Math.PI);
 
   const beamMat = new THREE.MeshBasicMaterial({
-    color: 0x3dffc8,
+    color: 0xffffff,
     transparent: true,
     opacity: 0.45,
     side: THREE.DoubleSide,
@@ -611,111 +587,155 @@ function createMovingHead(x, y, z, isFloor, normX) {
   beamMesh.position.y = isFloor ? 0.2 : -0.2;
   tiltGroup.add(beamMesh);
 
-  movingHeads.push({
-    root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
-    isFloor, normX,
-    curPan: 0, curTilt: 0.3,
-    u: (normX + 1) * 0.5,
-    v: isFloor ? 0.78 : 0.35
+  fixtures.push({
+    type: 'mh', group, root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
+    isFloor, normX, curPan: 0, curTilt: 0.3
   });
 }
 
-for (let i = 0; i < 8; i++) {
-  const nx = (i / 7) * 2 - 1;
-  createMovingHead(nx * 6.4, 6.95, -1.5, false, nx);
+// 1. GRUPPE TIEFEN (BASS): 4 fette Wash/Beam Moving Heads hinten oben + 4 Floor-Bass-Heads
+for (let i = 0; i < 4; i++) {
+  const nx = (i / 3) * 2 - 1;
+  createMovingHead({ x: nx * 5.6, y: 6.98, z: -2.6, isFloor: false, normX: nx, group: 'bass', beamRadius: 1.45 });
+  createMovingHead({ x: nx * 4.8, y: 0.08, z: -2.2, isFloor: true,  normX: nx, group: 'bass', beamRadius: 1.35 });
 }
+
+// 2. GRUPPE MITTEN (MID): 6 Spot Moving Heads an der vorderen Traverse
 for (let i = 0; i < 6; i++) {
   const nx = (i / 5) * 2 - 1;
-  createMovingHead(nx * 5.8, 0.08, 2.6, true, nx);
+  createMovingHead({ x: nx * 6.2, y: 6.98, z: 0.4, isFloor: false, normX: nx, group: 'mid', beamRadius: 1.05 });
 }
 
-// --- MAPPING & SMOOTH BEWEGUNG ---
-const tmpCol = new THREE.Color();
+// 3. GRUPPE HÖHEN (HIGH): 6 schnelle, spitze Beam-Heads am Bühnenrand & den Towern
+for (let i = 0; i < 6; i++) {
+  const nx = (i / 5) * 2 - 1;
+  createMovingHead({ x: nx * 6.4, y: 0.08, z: 2.8, isFloor: true, normX: nx, group: 'high', beamRadius: 0.72 });
+}
 
-function updateStage(t, pixels, frameCount) {
-  const sampleColor = (u, v) => {
-    const px = Math.min(SW - 1, Math.max(0, Math.floor(u * SW)));
-    const py = Math.min(SH - 1, Math.max(0, Math.floor(v * SH)));
-    const idx = (py * SW + px) * 4;
-    tmpCol.setRGB(pixels[idx] / 255, pixels[idx + 1] / 255, pixels[idx + 2] / 255);
-    return tmpCol;
-  };
+// 4. GRUPPE STROBE / BLINDER BARS (6 LED-Strobe-Panels an der Traverse)
+const strobes = [];
+for (let i = 0; i < 6; i++) {
+  const nx = (i / 5) * 2 - 1;
+  const mat = new THREE.MeshBasicMaterial({ color: 0x111118 });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.24, 0.16), mat);
+  bar.position.set(nx * 5.2, 6.55, -2.55);
+  scene.add(bar);
 
-  const strobeOff = st.strobe && (frameCount % 4 < 2);
+  // Strobe-Flächen-Glow
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.2), glowMat);
+  glowPlane.position.set(nx * 5.2, 6.2, -2.3);
+  scene.add(glowPlane);
 
-  wallGroup.visible = st.showWall;
-  if (st.showWall) {
-    for (let i = 0; i < wallPanels.length; i++) {
-      const p = wallPanels[i];
-      if (st.blackout || strobeOff) {
-        p.mat.color.setHex(0x05050a);
-      } else if (st.blinder) {
-        p.mat.color.setHex(0xffffff);
-      } else {
-        const c = sampleColor(p.u, p.v);
-        p.mat.color.copy(c).multiplyScalar(st.wallPower * (0.7 + smoothBass * 0.6));
-      }
+  strobes.push({ mat, glowMat, idx: i });
+}
+
+// --- SHOW-STEUERUNG: GRUPPEN-DIMMER & SONGPART PAN/TILT ---
+let movePhase = 0;
+
+function updateShow(dt, frameCount) {
+  const isBlinder = st.blinder || dropFlashTimer > 0;
+  const strobeFlicker = (frameCount % 3 === 0);
+
+  // 1. Strobe-Gruppe updaten
+  for (let i = 0; i < strobes.length; i++) {
+    const s = strobes[i];
+    if (st.blackout) {
+      s.mat.color.setHex(0x08080c);
+      s.glowMat.opacity = 0;
+    } else if (isBlinder) {
+      s.mat.color.setHex(0xffffff);
+      s.glowMat.opacity = 0.75;
+    } else if (lvlStrobe > 0.45 && strobeFlicker && ((i + frameCount) % 2 === 0)) {
+      s.mat.color.setHex(0xffffff);
+      s.glowMat.opacity = 0.65 * lvlStrobe;
+    } else {
+      s.mat.color.setHex(0x141420);
+      s.glowMat.opacity = 0;
     }
   }
 
-  const dynScale = songSection === 'DROP' ? 1.25 : songSection === 'CALM' ? 0.45 : 0.85;
+  // 2. Songpart-Geschwindigkeit für Pan & Tilt (völlig unabhängig vom einzelnen Kick!)
+  let partSpeedMult = 1.0;
+  let partAmpMult = 1.0;
+  if (songPart === 'BREAK')  { partSpeedMult = 0.35; partAmpMult = 0.45; }
+  if (songPart === 'BUILD')  { partSpeedMult = 0.85; partAmpMult = 0.75; }
+  if (songPart === 'GROOVE') { partSpeedMult = 1.00; partAmpMult = 0.90; }
+  if (songPart === 'DROP')   { partSpeedMult = 1.65; partAmpMult = 1.25; }
 
-  for (let i = 0; i < movingHeads.length; i++) {
-    const mh = movingHeads[i];
-    mh.root.visible = !mh.isFloor || st.showFloor;
-    if (!mh.root.visible) continue;
+  movePhase += dt * st.moveSpeed * partSpeedMult;
 
-    if (st.blackout || strobeOff) {
-      mh.beamMat.opacity = 0;
-      mh.lensMat.color.setHex(0x111111);
-    } else if (st.blinder) {
-      mh.lensMat.color.setHex(0xffffff);
-      mh.beamMat.color.setHex(0xffffff);
-      mh.beamMat.opacity = 0.92;
+  // 3. Moving Heads nach Gruppe (Tiefen / Mitten / Höhen) & Songpart steuern
+  for (let i = 0; i < fixtures.length; i++) {
+    const f = fixtures[i];
+
+    // Gruppen-Pegel & Farbe bestimmen
+    let grpLevel = 0;
+    let grpColor = st.cBass;
+    if (f.group === 'bass')      { grpLevel = lvlBass; grpColor = st.cBass; }
+    else if (f.group === 'mid')  { grpLevel = lvlMid;  grpColor = st.cMid; }
+    else if (f.group === 'high') { grpLevel = lvlHigh; grpColor = st.cHigh; }
+
+    // Helligkeit / Dimmer der Gruppe
+    if (st.blackout) {
+      f.beamMat.opacity = 0;
+      f.lensMat.color.setHex(0x111115);
+    } else if (isBlinder) {
+      f.lensMat.color.setHex(0xffffff);
+      f.beamMat.color.setHex(0xffffff);
+      f.beamMat.opacity = 0.9;
     } else {
-      const c = sampleColor(mh.u, mh.v);
-      mh.lensMat.color.copy(c);
-      mh.beamMat.color.copy(c);
-      const lum = Math.max(c.r, c.g, c.b);
-      mh.beamMat.opacity = Math.min(0.95, (0.14 + lum * 0.65 + smoothBass * 0.35) * st.fogOpacity * 1.6);
+      f.lensMat.color.set(grpColor);
+      f.beamMat.color.set(grpColor);
+      // Scheinwerfer leuchten nur so hell wie ihr Frequenzband gerade spielt!
+      const intensity = Math.min(1.0, Math.pow(grpLevel, 1.15));
+      f.beamMat.opacity = intensity * st.fogOpacity * 1.35;
+      if (intensity < 0.08) f.lensMat.color.setHex(0x151520);
     }
 
-    const bw = st.beamWidth * (0.75 + smoothBass * 0.55);
-    mh.beamMesh.scale.set(bw, 1, bw);
+    // Beam-Breite reagiert dezent auf das jeweilige Band
+    const bw = st.beamWidth * (0.8 + grpLevel * 0.45);
+    f.beamMesh.scale.set(bw, 1, bw);
 
+    // PAN & TILT: Rein vom Songpart & gewählten Move-Programm gesteuert (kein Beat-Zappeln!)
     let targetPan = 0;
     let targetTilt = st.tiltBase;
 
-    if (st.move === 'smart') {
-      if (songSection === 'CALM') {
-        targetPan  = Math.sin(t * 0.6 + mh.normX * 0.8) * st.panRange * 0.45;
-        targetTilt = st.tiltBase + Math.cos(t * 0.5) * 0.15;
-      } else if (songSection === 'DROP') {
-        targetPan  = Math.sin(t * 1.8 + mh.normX * 1.6) * st.panRange * 1.15;
-        targetTilt = st.tiltBase + Math.sin(t * 2.2 + i * 0.45) * 0.48;
-      } else {
-        targetPan  = Math.sin(t * 1.1 + mh.normX * 1.2) * st.panRange * (0.65 + smoothMid * 0.35);
-        targetTilt = st.tiltBase + Math.cos(t * 1.4 + i * 0.35) * (0.25 + smoothHigh * 0.25);
-      }
-    } else if (st.move === 'fan') {
-      targetPan  = mh.normX * st.panRange * (0.4 + smoothBass * 0.7) * dynScale;
-      targetTilt = st.tiltBase + Math.sin(t * 1.2) * 0.22;
-    } else if (st.move === 'wave') {
-      targetPan  = Math.sin(t * 1.3 + mh.normX * 2.2) * st.panRange * 0.8;
-      targetTilt = st.tiltBase + Math.sin(t * 1.7 + mh.normX * 2.8) * 0.45 * dynScale;
-    } else if (st.move === 'cross') {
-      targetPan  = -mh.normX * st.panRange * (0.75 + Math.sin(t * 1.4) * 0.35);
-      targetTilt = st.tiltBase + Math.cos(t * 1.1) * 0.25;
-    } else if (st.move === 'flyout') {
-      targetPan  = mh.normX * 0.45;
-      targetTilt = st.tiltBase + (Math.sin(t * 1.6 - Math.abs(mh.normX) * 1.5) * 0.55);
+    const mode = st.moveMode === 'songpart'
+      ? (songPart === 'BREAK' ? 'sweep' : songPart === 'BUILD' ? 'fan' : songPart === 'DROP' ? 'cross' : 'wave')
+      : st.moveMode;
+
+    if (mode === 'sweep') {
+      // Ruhiges, majestätisches Schwenken (Break / Intro)
+      targetPan  = Math.sin(movePhase * 0.7 + f.normX * 0.5) * st.panRange * partAmpMult;
+      targetTilt = st.tiltBase + Math.cos(movePhase * 0.5) * 0.18;
+    } else if (mode === 'fan') {
+      // Symmetrischer Fächer (Build-Up)
+      const spread = 0.45 + Math.sin(movePhase * 0.9) * 0.45;
+      targetPan  = f.normX * st.panRange * spread * partAmpMult;
+      targetTilt = st.tiltBase + Math.sin(movePhase * 0.7) * 0.25;
+    } else if (mode === 'wave') {
+      // Fließende Welle über die Bühne (Groove)
+      targetPan  = Math.sin(movePhase * 1.1 + f.normX * 1.8) * st.panRange * 0.85 * partAmpMult;
+      targetTilt = st.tiltBase + Math.sin(movePhase * 1.3 + f.normX * 2.2) * 0.38 * partAmpMult;
+    } else if (mode === 'cross') {
+      // Große X-Kreuz-Bewegungen & Flyouts (Drop)
+      targetPan  = -f.normX * st.panRange * Math.sin(movePhase * 1.2) * partAmpMult;
+      targetTilt = st.tiltBase + Math.cos(movePhase * 1.5 + (f.isFloor ? Math.PI : 0)) * 0.45;
+    } else if (mode === 'stat') {
+      // Feste Position (nur Dimmer-Show)
+      targetPan  = f.normX * st.panRange * 0.45;
+      targetTilt = st.tiltBase;
     }
 
-    mh.curPan  += (targetPan  - mh.curPan)  * st.smooth;
-    mh.curTilt += (targetTilt - mh.curTilt) * st.smooth;
+    // Butterweiche Servo-Interpolation
+    f.curPan  += (targetPan  - f.curPan)  * 0.045;
+    f.curTilt += (targetTilt - f.curTilt) * 0.045;
 
-    mh.panGroup.rotation.y = mh.curPan;
-    mh.tiltGroup.rotation.x = mh.isFloor ? -mh.curTilt : mh.curTilt;
+    f.panGroup.rotation.y = f.curPan;
+    f.tiltGroup.rotation.x = f.isFloor ? -f.curTilt : f.curTilt;
   }
 }
 
@@ -729,24 +749,13 @@ function animate(now) {
   simT += dt;
   frames++;
 
-  const got2D = grab2DPultCanvas();
-  if (got2D) {
-    syncStatus.textContent = '2D-Pult LIVE';
-    syncStatus.style.color = '#3dffc8';
-  } else {
-    syncStatus.textContent = st.use2DPult ? 'Warte auf 2D...' : 'Intern';
-    syncStatus.style.color = '#ff2bd0';
-    drawFallback(simT);
-  }
-
-  const latestPixels = sctx.getImageData(0, 0, SW, SH).data;
-  analyzePixelEnergy(latestPixels);
-  updateStage(simT, latestPixels, frames);
+  analyzeAudio(simT);
+  updateShow(dt, frames);
 
   if (st.autoCam) {
-    camera.position.x = Math.sin(simT * 0.22) * 5.8;
-    camera.position.y = 4.2 + Math.sin(simT * 0.31) * 1.1;
-    camera.position.z = 14.5 + Math.cos(simT * 0.17) * 2.0;
+    camera.position.x = Math.sin(simT * 0.18) * 5.6;
+    camera.position.y = 4.2 + Math.sin(simT * 0.25) * 1.0;
+    camera.position.z = 14.8 + Math.cos(simT * 0.15) * 1.8;
   }
 
   controls.update();
@@ -754,63 +763,44 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 
-// --- UI EVENTS ---
+// --- UI BINDINGS ---
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-const drawer = document.getElementById('pult2d-drawer');
-const toggle2DBtn = document.getElementById('btn-toggle-2d');
-function toggleDrawer() {
-  drawer.classList.toggle('closed');
-  toggle2DBtn.classList.toggle('fx-on', !drawer.classList.contains('closed'));
-}
-toggle2DBtn.onclick = toggleDrawer;
-document.getElementById('btn-hide-2d').onclick = toggleDrawer;
+const palSel = document.getElementById('pal-sel');
+const cB = document.getElementById('c-bass');
+const cM = document.getElementById('c-mid');
+const cH = document.getElementById('c-high');
 
-document.getElementById('btn-max-2d').onclick = (e) => {
-  drawer.classList.toggle('fullscreen-2d');
-  e.target.classList.toggle('fx-on', drawer.classList.contains('fullscreen-2d'));
+palSel.onchange = () => {
+  if (palSel.value === 'custom') return;
+  const p = PALETTES[Number(palSel.value)];
+  [st.cBass, st.cMid, st.cHigh] = p;
+  cB.value = p[0]; cM.value = p[1]; cH.value = p[2];
 };
 
-// Zoom-Stufen für das 2D-Pult im Iframe, damit auch auf kleinen Screens ALLES komplett sichtbar ist
-document.querySelectorAll('.zoom-btn').forEach(btn => {
-  btn.onclick = () => {
-    const z = parseFloat(btn.dataset.zoom);
-    pultFrame.style.transform = `scale(${z})`;
-    pultFrame.style.width = `${100 / z}%`;
-    pultFrame.style.height = `${100 / z}%`;
-    document.querySelectorAll('.zoom-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+[cB, cM, cH].forEach((el, idx) => {
+  el.oninput = () => {
+    if (idx === 0) st.cBass = el.value;
+    if (idx === 1) st.cMid = el.value;
+    if (idx === 2) st.cHigh = el.value;
+    palSel.value = 'custom';
   };
 });
 
-document.getElementById('src-2d').onclick = () => {
-  st.use2DPult = true;
-  document.getElementById('src-2d').classList.add('active');
-  document.getElementById('src-int').classList.remove('active');
-  drawer.classList.remove('closed');
-  toggle2DBtn.classList.add('fx-on');
+document.getElementById('b-rand-col').onclick = () => {
+  const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
+  st.cBass = rh(); st.cMid = rh(); st.cHigh = rh();
+  cB.value = st.cBass; cM.value = st.cMid; cH.value = st.cHigh;
+  palSel.value = 'custom';
 };
-document.getElementById('src-int').onclick = () => {
-  st.use2DPult = false;
-  document.getElementById('src-int').classList.add('active');
-  document.getElementById('src-2d').classList.remove('active');
-};
-
-document.querySelectorAll('#gen-btns button').forEach(b => {
-  b.onclick = () => {
-    st.gen = Number(b.dataset.gen);
-    document.querySelectorAll('#gen-btns button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-  };
-});
 
 document.querySelectorAll('#move-btns button').forEach(b => {
   b.onclick = () => {
-    st.move = b.dataset.mv;
+    st.moveMode = b.dataset.mv;
     document.querySelectorAll('#move-btns button').forEach(x => x.classList.remove('active'));
     b.classList.add('active');
   };
@@ -820,26 +810,15 @@ const bind = (id, key, vid) => {
   const el = document.getElementById(id), vl = document.getElementById(vid);
   el.oninput = () => { st[key] = parseFloat(el.value); vl.textContent = st[key].toFixed(2).replace(/\.00$/, '.0'); };
 };
-bind('s-bass', 'bassGain', 'v-bass');
-bind('s-mid', 'midGain', 'v-mid');
-bind('s-high', 'highGain', 'v-high');
-bind('s-wallp', 'wallPower', 'v-wallp');
+bind('s-bass', 'gainBass', 'v-bass');
+bind('s-mid', 'gainMid', 'v-mid');
+bind('s-high', 'gainHigh', 'v-high');
+bind('s-sthr', 'strobeThresh', 'v-sthr');
 bind('s-pan', 'panRange', 'v-pan');
 bind('s-tilt', 'tiltBase', 'v-tilt');
-bind('s-smooth', 'smooth', 'v-smooth');
+bind('s-mspd', 'moveSpeed', 'v-mspd');
 bind('s-beam', 'beamWidth', 'v-beam');
 bind('s-fog', 'fogOpacity', 'v-fog');
-
-['c1','c2','c3'].forEach((id, i) => {
-  document.getElementById(id).oninput = e => { st['c'+(i+1)] = e.target.value; };
-});
-document.getElementById('b-rand-col').onclick = () => {
-  const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
-  st.c1 = rh(); st.c2 = rh(); st.c3 = rh();
-  document.getElementById('c1').value = st.c1;
-  document.getElementById('c2').value = st.c2;
-  document.getElementById('c3').value = st.c3;
-};
 
 const bl = document.getElementById('b-blinder');
 bl.onmousedown = () => st.blinder = true;
@@ -851,10 +830,10 @@ const tog = (id, key) => {
   const b = document.getElementById(id);
   b.onclick = () => { st[key] = !st[key]; b.classList.toggle('fx-on', st[key]); };
 };
-tog('b-strobe', 'strobe');
+document.getElementById('b-strobe').classList.add('fx-on');
+tog('b-strobe', 'autoStrobe');
 tog('b-blackout', 'blackout');
-tog('b-wall', 'showWall');
-tog('b-floor', 'showFloor');
+tog('b-auto-drop', 'dropBlinder');
 tog('btn-cam-auto', 'autoCam');
 
 document.getElementById('btn-cam-reset').onclick = () => {
