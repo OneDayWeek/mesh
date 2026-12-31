@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.4.1 – Fix Audio & Bühne</title>
+<title>Mesh 3D Lichtpult v0.4.2 – 100% Sichtbare 3D-Engine</title>
 <style>
   :root {
     --bg: #05030f;
@@ -23,7 +23,15 @@
     width: 100vw;
     height: 100vh;
   }
-  #three-wrap { position: fixed; inset: 0; z-index: 1; }
+  #stage-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+    touch-action: none;
+  }
 
   #hud-box {
     position: fixed;
@@ -200,11 +208,11 @@
 </head>
 <body>
 
-<div id="three-wrap"></div>
+<canvas id="stage-canvas"></canvas>
 
 <div id="hud-box">
   <div class="hud-row">
-    <span>v0.4.1 · REGIE:</span>
+    <span>v0.4.2 · REGIE:</span>
     <span class="badge" id="part-badge">GROOVE</span>
   </div>
   <div class="hud-row">
@@ -299,642 +307,616 @@
   </div>
 </div>
 
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-  }
-}
-</script>
+<script>
+(() => {
+  const PALETTES = [
+    ['#ff2bd0', '#3dffc8'],
+    ['#3a1cff', '#ff9500'],
+    ['#ff0033', '#d8f3ff'],
+    ['#6a00f4', '#00f5d4'],
+    ['#00e676', '#ffea00'],
+    ['#0066ff', '#ff6b00']
+  ];
 
-<script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-const PALETTES = [
-  ['#ff2bd0', '#3dffc8'],
-  ['#3a1cff', '#ff9500'],
-  ['#ff0033', '#d8f3ff'],
-  ['#6a00f4', '#00f5d4'],
-  ['#00e676', '#ffea00'],
-  ['#0066ff', '#ff6b00']
-];
-
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
-const st = {
-  col1: '#ff2bd0',
-  col2: '#3dffc8',
-  chaserMode: 'melody',
-  baseDimmer: 0.30,
-  release: 0.90,
-  gate: 0.22,
-  masterGain: 1.20,
-  moveMode: 'songpart',
-  panRange: 0.90,
-  tiltBase: 0.32,
-  moveSpeed: 0.55,
-  beamWidth: 1.10,
-  fogOpacity: 0.62,
-  blinder: false,
-  manualStrobe: false,
-  blackout: false,
-  dropBlinder: true,
-  autoCam: true,
-  srcMode: 'demo'
-};
-
-// --- AUDIO ENGINE (FIX: KEIN DOPPELTER ECHO-PFAD BEI AUDIO-DATEI!) ---
-let actx = null, analyser = null, freqData = null;
-let micStream = null, micNode = null, sysStream = null, sysNode = null;
-let audioEl = null, fileNode = null;
-
-function initAudio() {
-  if (!actx) {
-    actx = new (window.AudioContext || window.webkitAudioContext)();
-    analyser = actx.createAnalyser();
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.80;
-    freqData = new Uint8Array(analyser.frequencyBinCount);
-  }
-  if (actx.state === 'suspended') actx.resume();
-}
-
-function disconnectOtherSources(keep) {
-  if (keep !== 'mic' && micStream) {
-    micStream.getTracks().forEach(t => t.stop());
-    micStream = null;
-    if (micNode) { try { micNode.disconnect(); } catch (_) {} micNode = null; }
-  }
-  if (keep !== 'sys' && sysStream) {
-    sysStream.getTracks().forEach(t => t.stop());
-    sysStream = null;
-    if (sysNode) { try { sysNode.disconnect(); } catch (_) {} sysNode = null; }
-  }
-  if (keep !== 'file' && audioEl) {
-    audioEl.pause();
-  }
-}
-
-function setAudioButtons(id, label) {
-  ['b-mic', 'b-file', 'b-sys', 'b-demo'].forEach(k => document.getElementById(k).classList.toggle('active', k === id));
-  document.getElementById('audio-stat').textContent = label;
-}
-
-document.getElementById('b-mic').onclick = async () => {
-  try {
-    initAudio();
-    disconnectOtherSources('mic');
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    micNode = actx.createMediaStreamSource(micStream);
-    micNode.connect(analyser);
-    // WICHTIG: Mikrofon NICHT an actx.destination verbinden (sonst Rückkopplung/Echo!)
-    st.srcMode = 'mic';
-    setAudioButtons('b-mic', 'Mikrofon');
-  } catch (e) { alert('Mikrofon nicht verfügbar'); }
-};
-
-document.getElementById('b-sys').onclick = async () => {
-  try {
-    initAudio();
-    disconnectOtherSources('sys');
-    sysStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-    const audioTracks = sysStream.getAudioTracks();
-    if (!audioTracks.length) { alert('Bitte beim Teilen "Audio teilen" anhaken!'); return; }
-    sysNode = actx.createMediaStreamSource(new MediaStream(audioTracks));
-    sysNode.connect(analyser);
-    // WICHTIG: Systemton NICHT an actx.destination verbinden (sonst doppelter Echo-Sound!)
-    st.srcMode = 'sys';
-    setAudioButtons('b-sys', 'Systemton');
-  } catch (e) {}
-};
-
-document.getElementById('b-file').onclick = () => document.getElementById('f-in').click();
-document.getElementById('f-in').onchange = e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  initAudio();
-  disconnectOtherSources('file');
-  if (!audioEl) {
-    audioEl = new Audio();
-    audioEl.crossOrigin = 'anonymous';
-    fileNode = actx.createMediaElementSource(audioEl);
-    fileNode.connect(analyser);
-    // Nur die Audio-Datei geht einmal sauber an den Ausgang
-    analyser.connect(actx.destination);
-  }
-  audioEl.src = URL.createObjectURL(file);
-  audioEl.play();
-  st.srcMode = 'file';
-  setAudioButtons('b-file', file.name.slice(0, 14));
-  e.target.value = '';
-};
-
-document.getElementById('b-demo').onclick = () => {
-  disconnectOtherSources('demo');
-  st.srcMode = 'demo';
-  setAudioButtons('b-demo', 'Demo');
-};
-
-// --- MUSIKALISCHE ANALYSE ---
-let smoothBass = 0, smoothMelody = 0;
-let pitchNorm = 0.5, smoothPitchPos = 0.5, currentNoteName = '--';
-let chaseStep = 0, stepCooldown = 0, prevOnsetEnergy = 0, stepAccent = 0;
-let longEnergy = 0.25, shortEnergy = 0.25;
-let songPart = 'GROOVE', dropFlashTimer = 0;
-
-const chaseDots = document.querySelectorAll('#chase-dots .cdot');
-
-function analyzeMusic(t) {
-  let rawBass = 0, rawMel = 0, detectedFreq = 0;
-
-  if (st.srcMode === 'demo' || !analyser) {
-    const cycle = (t * 0.075) % 1;
-    let mult = 1.0;
-    if (cycle < 0.12) mult = 0.10;
-    else if (cycle < 0.30) mult = 0.55;
-    else if (cycle < 0.45) mult = 0.85;
-    else if (cycle < 0.75) mult = 1.25;
-    else mult = 0.95;
-
-    const melodyScale = [261.6, 329.6, 392.0, 493.9, 523.3, 493.9, 392.0, 329.6];
-    const noteIdx = Math.floor(t * 2.0) % melodyScale.length;
-    detectedFreq = melodyScale[noteIdx];
-    const noteEnv = Math.pow(Math.max(0, 1 - ((t * 2.0) % 1) * 0.85), 1.4);
-
-    const kickPhase = (t * 2.0) % 1;
-    const kick = (cycle >= 0.12 && cycle < 0.30) ? 0.15 : Math.pow(Math.max(0, 1 - kickPhase * 3.0), 2.2);
-
-    rawBass = kick * mult * st.masterGain;
-    rawMel  = noteEnv * 0.85 * Math.max(0.45, mult) * st.masterGain;
-  } else {
-    analyser.getByteFrequencyData(freqData);
-    const nyquist = actx.sampleRate / 2;
-    const binHz = nyquist / freqData.length;
-
-    const bStart = Math.max(1, Math.floor(30 / binHz));
-    const bEnd   = Math.max(bStart + 1, Math.floor(130 / binHz));
-    let bSum = 0;
-    for (let i = bStart; i <= bEnd; i++) bSum += freqData[i];
-    rawBass = ((bSum / (bEnd - bStart + 1)) / 255) * st.masterGain;
-
-    const mStart = Math.floor(180 / binHz);
-    const mEnd   = Math.floor(1200 / binHz);
-    let maxVal = 0, maxBin = mStart, mSum = 0;
-    for (let i = mStart; i <= mEnd; i++) {
-      const v = freqData[i];
-      mSum += v;
-      if (v > maxVal) { maxVal = v; maxBin = i; }
-    }
-    rawMel = ((maxVal / 255) * 0.7 + ((mSum / (mEnd - mStart + 1)) / 255) * 0.3) * st.masterGain;
-    if (maxVal > 45) detectedFreq = maxBin * binHz;
-  }
-
-  const gatedBass = rawBass > st.gate ? Math.min(1.5, (rawBass - st.gate) / (1 - st.gate)) : 0;
-  const gatedMel  = rawMel  > st.gate ? Math.min(1.5, (rawMel  - st.gate) / (1 - st.gate)) : 0;
-
-  smoothBass   = gatedBass > smoothBass   ? gatedBass   : smoothBass   * st.release;
-  smoothMelody = gatedMel  > smoothMelody ? gatedMel    : smoothMelody * st.release;
-  if (smoothBass < 0.01) smoothBass = 0;
-  if (smoothMelody < 0.01) smoothMelody = 0;
-
-  if (detectedFreq > 60 && gatedMel > 0.05) {
-    const midi = 69 + 12 * Math.log2(detectedFreq / 440);
-    const noteIdx = ((Math.round(midi) % 12) + 12) % 12;
-    currentNoteName = NOTE_NAMES[noteIdx] + Math.floor(Math.round(midi) / 12 - 1);
-    const targetNorm = Math.min(1, Math.max(0, (midi - 52) / 32));
-    pitchNorm += (targetNorm - pitchNorm) * 0.18;
-  } else if (gatedMel <= 0.05) {
-    currentNoteName = '--';
-  }
-  smoothPitchPos += (pitchNorm - smoothPitchPos) * 0.12;
-
-  if (stepCooldown > 0) stepCooldown--;
-  const triggerSig = Math.max(gatedBass, gatedMel * 0.85);
-  if (triggerSig > 0.28 && (triggerSig - prevOnsetEnergy) > 0.12 && stepCooldown === 0) {
-    chaseStep = (chaseStep + 1) % 8;
-    stepAccent = 1.0;
-    stepCooldown = 14;
-  }
-  prevOnsetEnergy = triggerSig * 0.7 + prevOnsetEnergy * 0.3;
-  stepAccent *= st.release;
-
-  const energy = smoothBass * 0.55 + smoothMelody * 0.45;
-  const prevPart = songPart;
-  if (energy < 0.03) {
-    songPart = 'IDLE';
-  } else {
-    shortEnergy = shortEnergy * 0.95 + energy * 0.05;
-    longEnergy  = longEnergy  * 0.993 + energy * 0.007;
-
-    if (smoothBass < 0.18 && smoothMelody > 0.25) songPart = 'BREAK';
-    else if (shortEnergy > longEnergy * 1.28 && smoothBass > 0.48) songPart = 'DROP';
-    else if (shortEnergy > longEnergy * 1.08) songPart = 'BUILD';
-    else songPart = 'GROOVE';
-  }
-
-  if (prevPart !== 'DROP' && songPart === 'DROP' && st.dropBlinder) dropFlashTimer = 10;
-  if (dropFlashTimer > 0) dropFlashTimer--;
-
-  document.getElementById('note-lbl').textContent = currentNoteName;
-  const dot = document.getElementById('pitch-dot');
-  dot.style.left = (smoothPitchPos * 82) + '%';
-  dot.style.opacity = smoothMelody > 0.05 ? '1' : '0.25';
-  dot.style.background = st.col2;
-
-  const badge = document.getElementById('part-badge');
-  badge.textContent = songPart;
-  if (songPart === 'IDLE') { badge.style.background = 'rgba(255,255,255,0.08)'; badge.style.color = '#8e8ca8'; }
-  else if (songPart === 'DROP') { badge.style.background = 'rgba(255,43,208,0.28)'; badge.style.color = '#ff2bd0'; }
-  else if (songPart === 'BREAK') { badge.style.background = 'rgba(61,255,200,0.22)'; badge.style.color = '#3dffc8'; }
-  else { badge.style.background = 'rgba(255,255,255,0.14)'; badge.style.color = '#f2f1fa'; }
-}
-
-// --- THREE.JS 3D BÜHNE (FIX: SICHTBARE BÜHNENBELEUCHTUNG + GLOW) ---
-const wrap = document.getElementById('three-wrap');
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070516);
-scene.fog = new THREE.FogExp2(0x070516, 0.022);
-
-const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
-const defaultCamPos = new THREE.Vector3(0, 4.6, 15.2);
-camera.position.copy(defaultCamPos);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-wrap.appendChild(renderer.domElement);
-
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.target.set(0, 3.2, 0);
-controls.maxPolarAngle = Math.PI * 0.49;
-
-// Sichtbarer Bühnenboden mit deutlichen Kanten & Gitter
-const stageFloor = new THREE.Mesh(
-  new THREE.BoxGeometry(19, 0.4, 11),
-  new THREE.MeshStandardMaterial({ color: 0x16122e, roughness: 0.4, metalness: 0.5 })
-);
-stageFloor.position.set(0, -0.2, 0);
-scene.add(stageFloor);
-
-const stageRim = new THREE.LineSegments(
-  new THREE.EdgesGeometry(new THREE.BoxGeometry(19.02, 0.42, 11.02)),
-  new THREE.LineBasicMaterial({ color: 0x3dffc8, transparent: true, opacity: 0.35 })
-);
-stageRim.position.set(0, -0.2, 0);
-scene.add(stageRim);
-
-const grid = new THREE.GridHelper(38, 38, 0x362d6b, 0x1a1538);
-grid.position.y = -0.39;
-scene.add(grid);
-
-// Kräftigere Grundbeleuchtung, damit die 3D-Bühne niemals im Blackscreen verschwindet
-scene.add(new THREE.AmbientLight(0x52488a, 2.2));
-const frontLight = new THREE.DirectionalLight(0xa29bfe, 1.5);
-frontLight.position.set(4, 12, 14);
-scene.add(frontLight);
-
-const trussMat = new THREE.MeshStandardMaterial({ color: 0x5c627d, metalness: 0.7, roughness: 0.3 });
-[-2.4, 0.5].forEach(z => {
-  const tr = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.28, 0.28), trussMat);
-  tr.position.set(0, 7.2, z);
-  scene.add(tr);
-});
-[-7.5, 7.5].forEach(x => {
-  [-2.4, 0.5].forEach(z => {
-    const tw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 7.4, 0.28), trussMat);
-    tw.position.set(x, 3.6, z);
-    scene.add(tw);
-  });
-});
-
-// --- 16 MOVING HEADS ---
-const topHeads = [];
-const floorHeads = [];
-
-function createMovingHead({ x, y, z, isFloor, index, total, beamRadius }) {
-  const normX = (index / (total - 1)) * 2 - 1;
-  const uPos  = index / (total - 1);
-
-  const root = new THREE.Group();
-  root.position.set(x, y, z);
-  scene.add(root);
-
-  const base = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.16, 0.46),
-    new THREE.MeshStandardMaterial({ color: 0x262638, metalness: 0.6, roughness: 0.3 })
-  );
-  root.add(base);
-
-  const panGroup = new THREE.Group();
-  panGroup.position.y = isFloor ? 0.14 : -0.14;
-  root.add(panGroup);
-
-  const yoke = new THREE.Mesh(
-    new THREE.BoxGeometry(0.52, 0.3, 0.11),
-    new THREE.MeshStandardMaterial({ color: 0x33334a })
-  );
-  panGroup.add(yoke);
-
-  const tiltGroup = new THREE.Group();
-  panGroup.add(tiltGroup);
-
-  const headMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.2, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color: 0x1e1e2e, metalness: 0.7, roughness: 0.2 })
-  );
-  tiltGroup.add(headMesh);
-
-  const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.15, 16), lensMat);
-  lens.position.y = isFloor ? 0.205 : -0.205;
-  lens.rotation.x = isFloor ? -Math.PI / 2 : Math.PI / 2;
-  tiltGroup.add(lens);
-
-  const beamLen = 14.5;
-  const beamGeo = new THREE.ConeGeometry(beamRadius, beamLen, 24, 1, true);
-  beamGeo.translate(0, -beamLen / 2, 0);
-  if (isFloor) beamGeo.rotateX(Math.PI);
-
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.35,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
-  const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-  beamMesh.position.y = isFloor ? 0.2 : -0.2;
-  tiltGroup.add(beamMesh);
-
-  return {
-    root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
-    isFloor, index, normX, uPos,
-    curDim: 0.3, curPan: normX * 0.4, curTilt: 0.3
+  const st = {
+    col1: '#ff2bd0',
+    col2: '#3dffc8',
+    chaserMode: 'melody',
+    baseDimmer: 0.30,
+    release: 0.90,
+    gate: 0.22,
+    masterGain: 1.20,
+    moveMode: 'songpart',
+    panRange: 0.90,
+    tiltBase: 0.32,
+    moveSpeed: 0.55,
+    beamWidth: 1.10,
+    fogOpacity: 0.62,
+    blinder: false,
+    manualStrobe: false,
+    blackout: false,
+    dropBlinder: true,
+    autoCam: true,
+    srcMode: 'demo'
   };
-}
 
-for (let i = 0; i < 8; i++) {
-  const nx = (i / 7) * 2 - 1;
-  topHeads.push(createMovingHead({ x: nx * 6.3, y: 6.98, z: -2.4, isFloor: false, index: i, total: 8, beamRadius: 1.15 }));
-  floorHeads.push(createMovingHead({ x: nx * 6.0, y: 0.08, z: 2.5, isFloor: true, index: i, total: 8, beamRadius: 1.05 }));
-}
+  // --- AUDIO ENGINE ---
+  let actx = null, analyser = null, freqData = null;
+  let micStream = null, micNode = null, sysStream = null, sysNode = null;
+  let audioEl = null, fileNode = null;
 
-const strobes = [];
-for (let i = 0; i < 6; i++) {
-  const nx = (i / 5) * 2 - 1;
-  const mat = new THREE.MeshBasicMaterial({ color: 0x1a1a28 });
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 0.16), mat);
-  bar.position.set(nx * 5.2, 6.55, -2.35);
-  scene.add(bar);
-  strobes.push(mat);
-}
-
-// --- CHASER & SHOW-REGIE ---
-function getChaserWeight(idx, uPos) {
-  if (st.chaserMode === 'melody') {
-    const dist = Math.abs(uPos - smoothPitchPos);
-    return Math.max(0, 1 - dist * 3.4);
-  }
-  if (st.chaserMode === 'inout') {
-    const pair = idx < 4 ? idx : 7 - idx;
-    return pair === (chaseStep % 4) ? 1.0 : 0.0;
-  }
-  if (st.chaserMode === 'lr') return idx === chaseStep ? 1.0 : 0.0;
-  if (st.chaserMode === 'alt') return (idx % 2) === (chaseStep % 2) ? 1.0 : 0.0;
-  return 0.5;
-}
-
-let movePhase = 0;
-
-function updateShow(dt, frameCount) {
-  const isBlinder = st.blinder || dropFlashTimer > 0;
-  const isStrobeOn = st.manualStrobe && (frameCount % 3 === 0);
-
-  for (let i = 0; i < strobes.length; i++) {
-    if (st.blackout) strobes[i].setHex(0x0a0a12);
-    else if (isBlinder || (isStrobeOn && (i + frameCount) % 2 === 0)) strobes[i].setHex(0xffffff);
-    else strobes[i].setHex(0x1e1e2e);
+  function initAudio() {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = actx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.80;
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+    }
+    if (actx.state === 'suspended') actx.resume();
   }
 
-  chaseDots.forEach((d, idx) => {
-    const w = getChaserWeight(idx, idx / 7);
-    d.style.background = w > 0.35 ? st.col2 : 'rgba(255,255,255,0.12)';
-  });
+  function disconnectOtherSources(keep) {
+    if (keep !== 'mic' && micStream) {
+      micStream.getTracks().forEach(t => t.stop());
+      micStream = null;
+      if (micNode) { try { micNode.disconnect(); } catch (_) {} micNode = null; }
+    }
+    if (keep !== 'sys' && sysStream) {
+      sysStream.getTracks().forEach(t => t.stop());
+      sysStream = null;
+      if (sysNode) { try { sysNode.disconnect(); } catch (_) {} sysNode = null; }
+    }
+    if (keep !== 'file' && audioEl) {
+      audioEl.pause();
+    }
+  }
 
-  let partSpeed = 0, partAmp = 0;
-  if (songPart === 'IDLE')        { partSpeed = 0.0;  partAmp = 0.0; }
-  else if (songPart === 'BREAK')  { partSpeed = 0.35; partAmp = 0.45; }
-  else if (songPart === 'BUILD')  { partSpeed = 0.80; partAmp = 0.75; }
-  else if (songPart === 'GROOVE') { partSpeed = 1.00; partAmp = 0.90; }
-  else if (songPart === 'DROP')   { partSpeed = 1.50; partAmp = 1.20; }
+  function setAudioButtons(id, label) {
+    ['b-mic', 'b-file', 'b-sys', 'b-demo'].forEach(k => document.getElementById(k).classList.toggle('active', k === id));
+    document.getElementById('audio-stat').textContent = label;
+  }
 
-  movePhase += dt * st.moveSpeed * partSpeed;
+  document.getElementById('b-mic').onclick = async () => {
+    try {
+      initAudio();
+      disconnectOtherSources('mic');
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micNode = actx.createMediaStreamSource(micStream);
+      micNode.connect(analyser);
+      st.srcMode = 'mic';
+      setAudioButtons('b-mic', 'Mikrofon');
+    } catch (e) { alert('Mikrofon nicht verfügbar'); }
+  };
 
-  const allHeads = [...topHeads, ...floorHeads];
+  document.getElementById('b-sys').onclick = async () => {
+    try {
+      initAudio();
+      disconnectOtherSources('sys');
+      sysStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      const audioTracks = sysStream.getAudioTracks();
+      if (!audioTracks.length) { alert('Bitte beim Teilen "Audio teilen" anhaken!'); return; }
+      sysNode = actx.createMediaStreamSource(new MediaStream(audioTracks));
+      sysNode.connect(analyser);
+      st.srcMode = 'sys';
+      setAudioButtons('b-sys', 'Systemton');
+    } catch (e) {}
+  };
 
-  for (let i = 0; i < allHeads.length; i++) {
-    const h = allHeads[i];
-    const chaseW = getChaserWeight(h.index, h.uPos);
+  document.getElementById('b-file').onclick = () => document.getElementById('f-in').click();
+  document.getElementById('f-in').onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    initAudio();
+    disconnectOtherSources('file');
+    if (!audioEl) {
+      audioEl = new Audio();
+      audioEl.crossOrigin = 'anonymous';
+      fileNode = actx.createMediaElementSource(audioEl);
+      fileNode.connect(analyser);
+      analyser.connect(actx.destination);
+    }
+    audioEl.src = URL.createObjectURL(file);
+    audioEl.play();
+    st.srcMode = 'file';
+    setAudioButtons('b-file', file.name.slice(0, 14));
+    e.target.value = '';
+  };
 
-    let targetDim = 0;
-    const lampColor = h.isFloor ? st.col1 : st.col2;
+  document.getElementById('b-demo').onclick = () => {
+    disconnectOtherSources('demo');
+    st.srcMode = 'demo';
+    setAudioButtons('b-demo', 'Demo');
+  };
 
-    if (!h.isFloor) {
-      const activeBoost = chaseW * (0.45 + smoothMelody * 0.65 + stepAccent * 0.35);
-      targetDim = st.baseDimmer + activeBoost;
-      if (songPart === 'DROP') targetDim = Math.max(targetDim, 0.55 + smoothBass * 0.55);
+  // --- MUSIKALISCHE ANALYSE ---
+  let smoothBass = 0, smoothMelody = 0;
+  let pitchNorm = 0.5, smoothPitchPos = 0.5, currentNoteName = '--';
+  let chaseStep = 0, stepCooldown = 0, prevOnsetEnergy = 0, stepAccent = 0;
+  let longEnergy = 0.25, shortEnergy = 0.25;
+  let songPart = 'GROOVE', dropFlashTimer = 0;
+
+  const chaseDots = document.querySelectorAll('#chase-dots .cdot');
+
+  function analyzeMusic(t) {
+    let rawBass = 0, rawMel = 0, detectedFreq = 0;
+
+    if (st.srcMode === 'demo' || !analyser) {
+      const cycle = (t * 0.075) % 1;
+      let mult = 1.0;
+      if (cycle < 0.12) mult = 0.10;
+      else if (cycle < 0.30) mult = 0.55;
+      else if (cycle < 0.45) mult = 0.85;
+      else if (cycle < 0.75) mult = 1.25;
+      else mult = 0.95;
+
+      const melodyScale = [261.6, 329.6, 392.0, 493.9, 523.3, 493.9, 392.0, 329.6];
+      const noteIdx = Math.floor(t * 2.0) % melodyScale.length;
+      detectedFreq = melodyScale[noteIdx];
+      const noteEnv = Math.pow(Math.max(0, 1 - ((t * 2.0) % 1) * 0.85), 1.4);
+
+      const kickPhase = (t * 2.0) % 1;
+      const kick = (cycle >= 0.12 && cycle < 0.30) ? 0.15 : Math.pow(Math.max(0, 1 - kickPhase * 3.0), 2.2);
+
+      rawBass = kick * mult * st.masterGain;
+      rawMel  = noteEnv * 0.85 * Math.max(0.45, mult) * st.masterGain;
     } else {
-      if (songPart === 'BREAK' || songPart === 'IDLE') {
-        targetDim = st.baseDimmer * 0.45;
+      analyser.getByteFrequencyData(freqData);
+      const nyquist = actx.sampleRate / 2;
+      const binHz = nyquist / freqData.length;
+
+      const bStart = Math.max(1, Math.floor(30 / binHz));
+      const bEnd   = Math.max(bStart + 1, Math.floor(130 / binHz));
+      let bSum = 0;
+      for (let i = bStart; i <= bEnd; i++) bSum += freqData[i];
+      rawBass = ((bSum / (bEnd - bStart + 1)) / 255) * st.masterGain;
+
+      const mStart = Math.floor(180 / binHz);
+      const mEnd   = Math.floor(1200 / binHz);
+      let maxVal = 0, maxBin = mStart, mSum = 0;
+      for (let i = mStart; i <= mEnd; i++) {
+        const v = freqData[i];
+        mSum += v;
+        if (v > maxVal) { maxVal = v; maxBin = i; }
+      }
+      rawMel = ((maxVal / 255) * 0.7 + ((mSum / (mEnd - mStart + 1)) / 255) * 0.3) * st.masterGain;
+      if (maxVal > 45) detectedFreq = maxBin * binHz;
+    }
+
+    const gatedBass = rawBass > st.gate ? Math.min(1.5, (rawBass - st.gate) / (1 - st.gate)) : 0;
+    const gatedMel  = rawMel  > st.gate ? Math.min(1.5, (rawMel  - st.gate) / (1 - st.gate)) : 0;
+
+    smoothBass   = gatedBass > smoothBass   ? gatedBass   : smoothBass   * st.release;
+    smoothMelody = gatedMel  > smoothMelody ? gatedMel    : smoothMelody * st.release;
+    if (smoothBass < 0.01) smoothBass = 0;
+    if (smoothMelody < 0.01) smoothMelody = 0;
+
+    if (detectedFreq > 60 && gatedMel > 0.05) {
+      const midi = 69 + 12 * Math.log2(detectedFreq / 440);
+      const noteIdx = ((Math.round(midi) % 12) + 12) % 12;
+      currentNoteName = NOTE_NAMES[noteIdx] + Math.floor(Math.round(midi) / 12 - 1);
+      const targetNorm = Math.min(1, Math.max(0, (midi - 52) / 32));
+      pitchNorm += (targetNorm - pitchNorm) * 0.18;
+    } else if (gatedMel <= 0.05) {
+      currentNoteName = '--';
+    }
+    smoothPitchPos += (pitchNorm - smoothPitchPos) * 0.12;
+
+    if (stepCooldown > 0) stepCooldown--;
+    const triggerSig = Math.max(gatedBass, gatedMel * 0.85);
+    if (triggerSig > 0.28 && (triggerSig - prevOnsetEnergy) > 0.12 && stepCooldown === 0) {
+      chaseStep = (chaseStep + 1) % 8;
+      stepAccent = 1.0;
+      stepCooldown = 14;
+    }
+    prevOnsetEnergy = triggerSig * 0.7 + prevOnsetEnergy * 0.3;
+    stepAccent *= st.release;
+
+    const energy = smoothBass * 0.55 + smoothMelody * 0.45;
+    const prevPart = songPart;
+    if (energy < 0.03) {
+      songPart = 'IDLE';
+    } else {
+      shortEnergy = shortEnergy * 0.95 + energy * 0.05;
+      longEnergy  = longEnergy  * 0.993 + energy * 0.007;
+
+      if (smoothBass < 0.18 && smoothMelody > 0.25) songPart = 'BREAK';
+      else if (shortEnergy > longEnergy * 1.28 && smoothBass > 0.48) songPart = 'DROP';
+      else if (shortEnergy > longEnergy * 1.08) songPart = 'BUILD';
+      else songPart = 'GROOVE';
+    }
+
+    if (prevPart !== 'DROP' && songPart === 'DROP' && st.dropBlinder) dropFlashTimer = 10;
+    if (dropFlashTimer > 0) dropFlashTimer--;
+
+    document.getElementById('note-lbl').textContent = currentNoteName;
+    const dot = document.getElementById('pitch-dot');
+    dot.style.left = (smoothPitchPos * 82) + '%';
+    dot.style.opacity = smoothMelody > 0.05 ? '1' : '0.25';
+    dot.style.background = st.col2;
+
+    const badge = document.getElementById('part-badge');
+    badge.textContent = songPart;
+    if (songPart === 'IDLE') { badge.style.background = 'rgba(255,255,255,0.08)'; badge.style.color = '#8e8ca8'; }
+    else if (songPart === 'DROP') { badge.style.background = 'rgba(255,43,208,0.28)'; badge.style.color = '#ff2bd0'; }
+    else if (songPart === 'BREAK') { badge.style.background = 'rgba(61,255,200,0.22)'; badge.style.color = '#3dffc8'; }
+    else { badge.style.background = 'rgba(255,255,255,0.14)'; badge.style.color = '#f2f1fa'; }
+  }
+
+  // --- EINGEBAUTE 3D-PROJEKTIONS-ENGINE (100% OFFLINE & CDN-UNABHÄNGIG) ---
+  const canvas = document.getElementById('stage-canvas');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Kamera-Zustand (Maus/Touch-Orbit + Auto-Kamera)
+  const cam = { yaw: 0, pitch: 0.22, dist: 16.5, dragging: false, lastX: 0, lastY: 0 };
+
+  canvas.addEventListener('pointerdown', e => {
+    cam.dragging = true;
+    cam.lastX = e.clientX;
+    cam.lastY = e.clientY;
+    st.autoCam = false;
+    document.getElementById('btn-cam-auto').classList.remove('fx-on');
+  });
+  window.addEventListener('pointermove', e => {
+    if (!cam.dragging) return;
+    cam.yaw   -= (e.clientX - cam.lastX) * 0.006;
+    cam.pitch = Math.max(-0.15, Math.min(0.85, cam.pitch + (e.clientY - cam.lastY) * 0.005));
+    cam.lastX = e.clientX;
+    cam.lastY = e.clientY;
+  });
+  window.addEventListener('pointerup', () => cam.dragging = false);
+  canvas.addEventListener('wheel', e => {
+    cam.dist = Math.max(8, Math.min(28, cam.dist + e.deltaY * 0.01));
+  }, { passive: true });
+
+  // 3D -> 2D Projektion
+  function project(x, y, z) {
+    // Kamera schaut auf (0, 3.2, 0)
+    const tx = x;
+    const ty = y - 3.2;
+    const tz = z;
+
+    // Yaw (Y-Achse)
+    const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
+    const rx = tx * cosY - tz * sinY;
+    const rz1 = tx * sinY + tz * cosY;
+
+    // Pitch (X-Achse)
+    const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch);
+    const ry = ty * cosP - rz1 * sinP;
+    const rz = ty * sinP + rz1 * cosP + cam.dist;
+
+    if (rz <= 0.5) return null;
+    const fov = Math.min(W, H) * 0.92;
+    return {
+      x: W / 2 + (rx / rz) * fov,
+      y: H * 0.44 - (ry / rz) * fov,
+      z: rz,
+      scale: fov / rz
+    };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+
+  function getChaserWeight(idx, uPos) {
+    if (st.chaserMode === 'melody') {
+      const dist = Math.abs(uPos - smoothPitchPos);
+      return Math.max(0, 1 - dist * 3.4);
+    }
+    if (st.chaserMode === 'inout') {
+      const pair = idx < 4 ? idx : 7 - idx;
+      return pair === (chaseStep % 4) ? 1.0 : 0.0;
+    }
+    if (st.chaserMode === 'lr') return idx === chaseStep ? 1.0 : 0.0;
+    if (st.chaserMode === 'alt') return (idx % 2) === (chaseStep % 2) ? 1.0 : 0.0;
+    return 0.5;
+  }
+
+  // 16 Moving Heads Zustand
+  const heads = [];
+  for (let i = 0; i < 8; i++) {
+    const nx = (i / 7) * 2 - 1;
+    heads.push({ x: nx * 6.4, y: 7.0, z: -2.2, isFloor: false, index: i, normX: nx, uPos: i / 7, curDim: 0.3, curPan: nx * 0.35, curTilt: 0.3 });
+    heads.push({ x: nx * 6.0, y: 0.1, z:  2.4, isFloor: true,  index: i, normX: nx, uPos: i / 7, curDim: 0.3, curPan: nx * 0.35, curTilt: 0.3 });
+  }
+
+  let simT = 0, lastT = performance.now(), frames = 0, movePhase = 0;
+
+  function render(now) {
+    requestAnimationFrame(render);
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    simT += dt;
+    frames++;
+
+    analyzeMusic(simT);
+
+    if (st.autoCam) {
+      cam.yaw = Math.sin(simT * 0.18) * 0.42;
+      cam.pitch = 0.22 + Math.sin(simT * 0.25) * 0.08;
+      cam.dist = 16.2 + Math.cos(simT * 0.15) * 1.4;
+    }
+
+    const isBlinder = st.blinder || dropFlashTimer > 0;
+    const isStrobeOn = st.manualStrobe && (frames % 3 === 0);
+
+    // HUD Dots
+    chaseDots.forEach((d, idx) => {
+      const w = getChaserWeight(idx, idx / 7);
+      d.style.background = w > 0.35 ? st.col2 : 'rgba(255,255,255,0.12)';
+    });
+
+    // Hintergrund
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#060414';
+    ctx.fillRect(0, 0, W, H);
+
+    // Bühnen-Boden-Gitter zeichnen
+    ctx.lineWidth = 1;
+    for (let gx = -9; gx <= 9; gx += 1.5) {
+      const p1 = project(gx, 0, -5);
+      const p2 = project(gx, 0, 5);
+      if (p1 && p2) {
+        ctx.strokeStyle = Math.abs(gx) === 9 ? 'rgba(61,255,200,0.35)' : 'rgba(90, 75, 165, 0.25)';
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      }
+    }
+    for (let gz = -5; gz <= 5; gz += 1.25) {
+      const p1 = project(-9, 0, gz);
+      const p2 = project(9, 0, gz);
+      if (p1 && p2) {
+        ctx.strokeStyle = Math.abs(gz) === 5 ? 'rgba(61,255,200,0.35)' : 'rgba(90, 75, 165, 0.25)';
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      }
+    }
+
+    // Traverse (Truss) zeichnen
+    const drawLine3D = (x1, y1, z1, x2, y2, z2, color, lw) => {
+      const a = project(x1, y1, z1), b = project(x2, y2, z2);
+      if (!a || !b) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    };
+    drawLine3D(-7.4, 7.2, -2.2, 7.4, 7.2, -2.2, '#5c6282', 5);
+    drawLine3D(-7.4, 6.9, -2.2, 7.4, 6.9, -2.2, '#3c4059', 2);
+    drawLine3D(-7.4, 0, -2.2, -7.4, 7.2, -2.2, '#4d5270', 4);
+    drawLine3D( 7.4, 0, -2.2,  7.4, 7.2, -2.2, '#4d5270', 4);
+
+    // Strobe-Leisten an der Traverse
+    for (let i = 0; i < 6; i++) {
+      const sx = ((i / 5) * 2 - 1) * 5.2;
+      const sp = project(sx, 6.55, -2.15);
+      if (!sp) continue;
+      const on = !st.blackout && (isBlinder || (isStrobeOn && (i + frames) % 2 === 0));
+      ctx.fillStyle = on ? '#ffffff' : '#1e1e30';
+      const bw = 0.95 * sp.scale, bh = 0.16 * sp.scale;
+      ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, bw, bh);
+    }
+
+    // Songpart-Bewegung berechnen
+    let partSpeed = 0, partAmp = 0;
+    if (songPart === 'IDLE')        { partSpeed = 0.0;  partAmp = 0.0; }
+    else if (songPart === 'BREAK')  { partSpeed = 0.35; partAmp = 0.45; }
+    else if (songPart === 'BUILD')  { partSpeed = 0.80; partAmp = 0.75; }
+    else if (songPart === 'GROOVE') { partSpeed = 1.00; partAmp = 0.90; }
+    else if (songPart === 'DROP')   { partSpeed = 1.50; partAmp = 1.20; }
+    movePhase += dt * st.moveSpeed * partSpeed;
+
+    // Additive Lichtkegel zeichnen
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (let i = 0; i < heads.length; i++) {
+      const h = heads[i];
+      const chaseW = getChaserWeight(h.index, h.uPos);
+      const lampColor = h.isFloor ? st.col1 : st.col2;
+
+      let targetDim = 0;
+      if (!h.isFloor) {
+        const activeBoost = chaseW * (0.45 + smoothMelody * 0.65 + stepAccent * 0.35);
+        targetDim = st.baseDimmer + activeBoost;
+        if (songPart === 'DROP') targetDim = Math.max(targetDim, 0.55 + smoothBass * 0.55);
       } else {
-        targetDim = st.baseDimmer * 0.75 + smoothBass * (songPart === 'DROP' ? 0.95 : 0.65);
+        if (songPart === 'BREAK' || songPart === 'IDLE') targetDim = st.baseDimmer * 0.45;
+        else targetDim = st.baseDimmer * 0.75 + smoothBass * (songPart === 'DROP' ? 0.95 : 0.65);
       }
-    }
 
-    h.curDim += (Math.min(1.0, targetDim) - h.curDim) * 0.16;
+      h.curDim += (Math.min(1.0, targetDim) - h.curDim) * 0.16;
 
-    if (st.blackout || (st.manualStrobe && !isStrobeOn)) {
-      h.beamMat.opacity = 0;
-      h.lensMat.color.setHex(0x161622);
-    } else if (isBlinder || isStrobeOn) {
-      h.lensMat.color.setHex(0xffffff);
-      h.beamMat.color.setHex(0xffffff);
-      h.beamMat.opacity = 0.92;
-    } else {
-      h.lensMat.color.set(lampColor);
-      h.beamMat.color.set(lampColor);
-      h.beamMat.opacity = Math.max(0.08, h.curDim * st.fogOpacity * 1.45);
-    }
+      let targetPan = h.normX * st.panRange * 0.4;
+      let targetTilt = st.tiltBase;
 
-    const bw = st.beamWidth * (0.85 + h.curDim * 0.35);
-    h.beamMesh.scale.set(bw, 1, bw);
+      if (songPart !== 'IDLE') {
+        const mode = st.moveMode === 'songpart'
+          ? (songPart === 'BREAK' ? 'sweep' : songPart === 'BUILD' ? 'fan' : songPart === 'DROP' ? 'cross' : 'wave')
+          : st.moveMode;
 
-    let targetPan = h.normX * st.panRange * 0.4;
-    let targetTilt = st.tiltBase;
-
-    if (songPart !== 'IDLE') {
-      const mode = st.moveMode === 'songpart'
-        ? (songPart === 'BREAK' ? 'sweep' : songPart === 'BUILD' ? 'fan' : songPart === 'DROP' ? 'cross' : 'wave')
-        : st.moveMode;
-
-      if (mode === 'sweep') {
-        targetPan  = Math.sin(movePhase * 0.65 + h.normX * 0.4) * st.panRange * partAmp;
-        targetTilt = st.tiltBase + Math.cos(movePhase * 0.45) * 0.18;
-      } else if (mode === 'fan') {
-        const spread = 0.45 + Math.sin(movePhase * 0.85) * 0.45;
-        targetPan  = h.normX * st.panRange * spread * partAmp;
-        targetTilt = st.tiltBase + Math.sin(movePhase * 0.65) * 0.25;
-      } else if (mode === 'wave') {
-        targetPan  = Math.sin(movePhase * 1.0 + h.normX * 1.6) * st.panRange * 0.85 * partAmp;
-        targetTilt = st.tiltBase + Math.sin(movePhase * 1.2 + h.normX * 2.0) * 0.35 * partAmp;
-      } else if (mode === 'cross') {
-        targetPan  = -h.normX * st.panRange * Math.sin(movePhase * 1.1) * partAmp;
-        targetTilt = st.tiltBase + Math.cos(movePhase * 1.4 + (h.isFloor ? Math.PI : 0)) * 0.42;
-      } else if (mode === 'stat') {
-        targetPan  = h.normX * st.panRange * 0.45;
-        targetTilt = st.tiltBase;
+        if (mode === 'sweep') {
+          targetPan  = Math.sin(movePhase * 0.65 + h.normX * 0.4) * st.panRange * partAmp;
+          targetTilt = st.tiltBase + Math.cos(movePhase * 0.45) * 0.18;
+        } else if (mode === 'fan') {
+          const spread = 0.45 + Math.sin(movePhase * 0.85) * 0.45;
+          targetPan  = h.normX * st.panRange * spread * partAmp;
+          targetTilt = st.tiltBase + Math.sin(movePhase * 0.65) * 0.25;
+        } else if (mode === 'wave') {
+          targetPan  = Math.sin(movePhase * 1.0 + h.normX * 1.6) * st.panRange * 0.85 * partAmp;
+          targetTilt = st.tiltBase + Math.sin(movePhase * 1.2 + h.normX * 2.0) * 0.35 * partAmp;
+        } else if (mode === 'cross') {
+          targetPan  = -h.normX * st.panRange * Math.sin(movePhase * 1.1) * partAmp;
+          targetTilt = st.tiltBase + Math.cos(movePhase * 1.4 + (h.isFloor ? Math.PI : 0)) * 0.42;
+        } else if (mode === 'stat') {
+          targetPan  = h.normX * st.panRange * 0.45;
+          targetTilt = st.tiltBase;
+        }
       }
+
+      h.curPan  += (targetPan  - h.curPan)  * 0.04;
+      h.curTilt += (targetTilt - h.curTilt) * 0.04;
+
+      // Strahl-Endpunkt im 3D-Raum berechnen
+      const beamLen = 13.5;
+      const dirY = h.isFloor ? 1 : -1;
+      const dx = Math.sin(h.curPan) * beamLen;
+      const dy = dirY * Math.cos(h.curTilt) * beamLen;
+      const dz = Math.sin(h.curTilt) * beamLen * (h.isFloor ? -0.8 : 0.8);
+
+      const pStart = project(h.x, h.y, h.z);
+      const pEnd   = project(h.x + dx, h.y + dy, h.z + dz);
+      if (!pStart || !pEnd) continue;
+
+      let alpha = h.curDim * st.fogOpacity * 0.85;
+      let activeCol = lampColor;
+      if (st.blackout || (st.manualStrobe && !isStrobeOn)) alpha = 0;
+      else if (isBlinder || isStrobeOn) { alpha = 0.85; activeCol = '#ffffff'; }
+
+      if (alpha > 0.01) {
+        const endSpread = (0.75 + h.curDim * 0.45) * st.beamWidth * pEnd.scale;
+        const startSpread = 0.14 * pStart.scale;
+        const ang = Math.atan2(pEnd.y - pStart.y, pEnd.x - pStart.x) + Math.PI / 2;
+        const ox1 = Math.cos(ang) * startSpread, oy1 = Math.sin(ang) * startSpread;
+        const ox2 = Math.cos(ang) * endSpread,   oy2 = Math.sin(ang) * endSpread;
+
+        const grad = ctx.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
+        grad.addColorStop(0, hexToRgba(activeCol, Math.min(0.95, alpha * 1.3)));
+        grad.addColorStop(0.65, hexToRgba(activeCol, alpha * 0.35));
+        grad.addColorStop(1, hexToRgba(activeCol, 0));
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(pStart.x - ox1, pStart.y - oy1);
+        ctx.lineTo(pStart.x + ox1, pStart.y + oy1);
+        ctx.lineTo(pEnd.x + ox2, pEnd.y + oy2);
+        ctx.lineTo(pEnd.x - ox2, pEnd.y - oy2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Scheinwerfer-Linse (immer sichtbar)
+      const lensR = Math.max(3, 0.18 * pStart.scale);
+      ctx.fillStyle = alpha > 0.02 ? activeCol : '#222238';
+      ctx.beginPath();
+      ctx.arc(pStart.x, pStart.y, lensR, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    h.curPan  += (targetPan  - h.curPan)  * 0.04;
-    h.curTilt += (targetTilt - h.curTilt) * 0.04;
-
-    h.panGroup.rotation.y = h.curPan;
-    h.tiltGroup.rotation.x = h.isFloor ? -h.curTilt : h.curTilt;
+    ctx.globalCompositeOperation = 'source-over';
   }
-}
+  requestAnimationFrame(render);
 
-// --- LOOP ---
-let simT = 0, lastT = performance.now(), frames = 0;
+  // --- UI BINDINGS ---
+  const palSel = document.getElementById('pal-sel');
+  const c1El = document.getElementById('c1');
+  const c2El = document.getElementById('c2');
 
-function animate(now) {
-  requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastT) / 1000);
-  lastT = now;
-  simT += dt;
-  frames++;
-
-  analyzeMusic(simT);
-  updateShow(dt, frames);
-
-  if (st.autoCam) {
-    camera.position.x = Math.sin(simT * 0.16) * 5.5;
-    camera.position.y = 4.2 + Math.sin(simT * 0.23) * 1.0;
-    camera.position.z = 14.8 + Math.cos(simT * 0.14) * 1.8;
+  function applyPaletteColors() {
+    c1El.value = st.col1;
+    c2El.value = st.col2;
   }
-
-  controls.update();
-  renderer.render(scene, camera);
-}
-requestAnimationFrame(animate);
-
-// --- UI BINDINGS ---
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-const palSel = document.getElementById('pal-sel');
-const c1El = document.getElementById('c1');
-const c2El = document.getElementById('c2');
-
-function applyPaletteColors() {
-  c1El.value = st.col1;
-  c2El.value = st.col2;
-}
-applyPaletteColors();
-
-palSel.onchange = () => {
-  if (palSel.value === 'custom') return;
-  const p = PALETTES[Number(palSel.value)];
-  [st.col1, st.col2] = p;
   applyPaletteColors();
-};
 
-c1El.oninput = () => { st.col1 = c1El.value; palSel.value = 'custom'; };
-c2El.oninput = () => { st.col2 = c2El.value; palSel.value = 'custom'; };
-
-document.getElementById('b-swap-col').onclick = () => {
-  [st.col1, st.col2] = [st.col2, st.col1];
-  palSel.value = 'custom';
-  applyPaletteColors();
-};
-
-document.getElementById('b-rand-col').onclick = () => {
-  const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
-  st.col1 = rh(); st.col2 = rh();
-  palSel.value = 'custom';
-  applyPaletteColors();
-};
-
-document.querySelectorAll('#chase-btns button').forEach(b => {
-  b.onclick = () => {
-    st.chaserMode = b.dataset.ch;
-    document.querySelectorAll('#chase-btns button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
+  palSel.onchange = () => {
+    if (palSel.value === 'custom') return;
+    const p = PALETTES[Number(palSel.value)];
+    [st.col1, st.col2] = p;
+    applyPaletteColors();
   };
-});
 
-document.querySelectorAll('#move-btns button').forEach(b => {
-  b.onclick = () => {
-    st.moveMode = b.dataset.mv;
-    document.querySelectorAll('#move-btns button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
+  c1El.oninput = () => { st.col1 = c1El.value; palSel.value = 'custom'; };
+  c2El.oninput = () => { st.col2 = c2El.value; palSel.value = 'custom'; };
+
+  document.getElementById('b-swap-col').onclick = () => {
+    [st.col1, st.col2] = [st.col2, st.col1];
+    palSel.value = 'custom';
+    applyPaletteColors();
   };
-});
 
-const bind = (id, key, vid) => {
-  const el = document.getElementById(id), vl = document.getElementById(vid);
-  el.oninput = () => { st[key] = parseFloat(el.value); vl.textContent = st[key].toFixed(2).replace(/\.00$/, '.0'); };
-};
-bind('s-base', 'baseDimmer', 'v-base');
-bind('s-rel',  'release', 'v-rel');
-bind('s-gate', 'gate', 'v-gate');
-bind('s-gain', 'masterGain', 'v-gain');
-bind('s-pan',  'panRange', 'v-pan');
-bind('s-tilt', 'tiltBase', 'v-tilt');
-bind('s-mspd', 'moveSpeed', 'v-mspd');
-bind('s-beam', 'beamWidth', 'v-beam');
-bind('s-fog',  'fogOpacity', 'v-fog');
+  document.getElementById('b-rand-col').onclick = () => {
+    const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
+    st.col1 = rh(); st.col2 = rh();
+    palSel.value = 'custom';
+    applyPaletteColors();
+  };
 
-const bl = document.getElementById('b-blinder');
-bl.onmousedown = () => st.blinder = true;
-bl.onmouseup = bl.onmouseleave = () => st.blinder = false;
-bl.ontouchstart = e => { e.preventDefault(); st.blinder = true; };
-bl.ontouchend = () => st.blinder = false;
+  document.querySelectorAll('#chase-btns button').forEach(b => {
+    b.onclick = () => {
+      st.chaserMode = b.dataset.ch;
+      document.querySelectorAll('#chase-btns button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+    };
+  });
 
-const tog = (id, key) => {
-  const b = document.getElementById(id);
-  b.onclick = () => { st[key] = !st[key]; b.classList.toggle('fx-on', st[key]); };
-};
-tog('b-strobe', 'manualStrobe');
-tog('b-blackout', 'blackout');
-tog('b-drop-fx', 'dropBlinder');
-tog('btn-cam-auto', 'autoCam');
+  document.querySelectorAll('#move-btns button').forEach(b => {
+    b.onclick = () => {
+      st.moveMode = b.dataset.mv;
+      document.querySelectorAll('#move-btns button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+    };
+  });
 
-document.getElementById('btn-cam-reset').onclick = () => {
-  st.autoCam = false;
-  document.getElementById('btn-cam-auto').classList.remove('fx-on');
-  camera.position.copy(defaultCamPos);
-  controls.target.set(0, 3.2, 0);
-};
+  const bind = (id, key, vid) => {
+    const el = document.getElementById(id), vl = document.getElementById(vid);
+    el.oninput = () => { st[key] = parseFloat(el.value); vl.textContent = st[key].toFixed(2).replace(/\.00$/, '.0'); };
+  };
+  bind('s-base', 'baseDimmer', 'v-base');
+  bind('s-rel',  'release', 'v-rel');
+  bind('s-gate', 'gate', 'v-gate');
+  bind('s-gain', 'masterGain', 'v-gain');
+  bind('s-pan',  'panRange', 'v-pan');
+  bind('s-tilt', 'tiltBase', 'v-tilt');
+  bind('s-mspd', 'moveSpeed', 'v-mspd');
+  bind('s-beam', 'beamWidth', 'v-beam');
+  bind('s-fog',  'fogOpacity', 'v-fog');
 
-document.getElementById('btn-ui').onclick = () => document.getElementById('desk').classList.toggle('hidden');
+  const bl = document.getElementById('b-blinder');
+  bl.onmousedown = () => st.blinder = true;
+  bl.onmouseup = bl.onmouseleave = () => st.blinder = false;
+  bl.ontouchstart = e => { e.preventDefault(); st.blinder = true; };
+  bl.ontouchend = () => st.blinder = false;
 
-window.addEventListener('keydown', e => {
-  if (e.code === 'Space') { e.preventDefault(); st.blinder = true; bl.classList.add('pressed'); }
-  if (e.key.toLowerCase() === 'h') document.getElementById('btn-ui').click();
-  if (e.key.toLowerCase() === 's') document.getElementById('b-strobe').click();
-  if (e.key.toLowerCase() === 'b') document.getElementById('b-blackout').click();
-});
-window.addEventListener('keyup', e => {
-  if (e.code === 'Space') { st.blinder = false; bl.classList.remove('pressed'); }
-});
+  const tog = (id, key) => {
+    const b = document.getElementById(id);
+    b.onclick = () => { st[key] = !st[key]; b.classList.toggle('fx-on', st[key]); };
+  };
+  tog('b-strobe', 'manualStrobe');
+  tog('b-blackout', 'blackout');
+  tog('b-drop-fx', 'dropBlinder');
+  tog('btn-cam-auto', 'autoCam');
+
+  document.getElementById('btn-cam-reset').onclick = () => {
+    st.autoCam = false;
+    document.getElementById('btn-cam-auto').classList.remove('fx-on');
+    cam.yaw = 0; cam.pitch = 0.22; cam.dist = 16.5;
+  };
+
+  document.getElementById('btn-ui').onclick = () => document.getElementById('desk').classList.toggle('hidden');
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); st.blinder = true; bl.classList.add('pressed'); }
+    if (e.key.toLowerCase() === 'h') document.getElementById('btn-ui').click();
+    if (e.key.toLowerCase() === 's') document.getElementById('b-strobe').click();
+    if (e.key.toLowerCase() === 'b') document.getElementById('b-blackout').click();
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space') { st.blinder = false; bl.classList.remove('pressed'); }
+  });
+})();
 </script>
 </body>
 </html>
