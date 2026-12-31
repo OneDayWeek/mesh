@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Stage v0.2.0 – Live Pixelmap & Moving Heads</title>
+<title>Mesh 3D Stage v0.2.1 – Live Pixelmap & Moving Heads</title>
 <style>
   :root {
     --bg: #05030f;
-    --panel: rgba(14, 11, 28, 0.90);
+    --panel: rgba(14, 11, 28, 0.92);
     --border: rgba(255, 255, 255, 0.14);
     --text: #f2f1fa;
     --muted: #9390b0;
@@ -49,8 +49,8 @@
     gap: 8px;
   }
   #src-canvas {
-    width: 160px;
-    height: 90px;
+    width: 150px;
+    height: 84px;
     border-radius: 6px;
     background: #000;
     display: block;
@@ -60,48 +60,65 @@
     position: fixed;
     top: 12px;
     right: 12px;
-    z-index: 15;
+    z-index: 25;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
   }
 
-  /* Eingebettetes 2D-Pult (v0.2.0: sauber bedienbar & ausblendbar) */
+  /* v0.2.1: Großes, skalierbares & verschiebbares 2D-Pult Fenster */
   #pult2d-drawer {
     position: fixed;
-    top: 118px;
+    top: 52px;
     left: 12px;
-    width: 390px;
-    height: 310px;
-    z-index: 16;
+    width: min(920px, calc(100vw - 24px));
+    height: min(640px, calc(100vh - 70px));
+    z-index: 20;
     background: #05030f;
-    border: 1px solid var(--accent);
+    border: 1.5px solid var(--accent);
     border-radius: 12px;
-    box-shadow: 0 12px 35px rgba(0,0,0,0.75);
+    box-shadow: 0 18px 50px rgba(0,0,0,0.85);
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    resize: both;
     transition: opacity 0.2s, transform 0.2s;
+  }
+  #pult2d-drawer.fullscreen-2d {
+    top: 48px !important;
+    left: 8px !important;
+    width: calc(100vw - 16px) !important;
+    height: calc(100vh - 56px) !important;
   }
   #pult2d-drawer.closed {
     opacity: 0;
     pointer-events: none;
-    transform: scale(0.95);
+    transform: scale(0.96);
   }
   #pult2d-bar {
-    background: rgba(25, 20, 48, 0.95);
-    padding: 5px 10px;
-    font-size: 10px;
+    background: rgba(24, 19, 46, 0.98);
+    padding: 6px 10px;
+    font-size: 11px;
     color: var(--accent);
     display: flex;
     justify-content: space-between;
     align-items: center;
     border-bottom: 1px solid var(--border);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #iframe-wrap {
+    position: relative;
+    width: 100%;
+    flex: 1;
+    overflow: hidden;
+    background: #05030f;
   }
   #pult2d-frame {
     width: 100%;
     height: 100%;
     border: none;
+    transform-origin: 0 0;
     background: #05030f;
   }
 
@@ -195,11 +212,10 @@
 
   @media (max-width: 900px) {
     #desk { grid-template-columns: 1fr 1fr; }
-    #pult2d-drawer { width: calc(100vw - 24px); height: 260px; }
   }
   @media (max-width: 540px) {
     #desk { grid-template-columns: 1fr; }
-    #src-canvas { width: 120px; height: 68px; }
+    #src-canvas { width: 112px; height: 63px; }
   }
 </style>
 </head>
@@ -208,31 +224,39 @@
 <div id="three-wrap"></div>
 
 <div id="pixelmap-box">
-  <span>Input: <b id="sync-status" style="color:#3dffc8">2D-Pult (Lädt...)</b> <span style="opacity:0.6">v0.2.0</span></span>
+  <span>Input: <b id="sync-status" style="color:#3dffc8">2D-Pult (Lädt...)</b> <span style="opacity:0.6">v0.2.1</span></span>
   <canvas id="src-canvas" width="96" height="54"></canvas>
 </div>
 
 <div id="top-controls">
-  <button id="btn-toggle-2d" class="fx-on">2D-Pult Fenster</button>
+  <button id="btn-toggle-2d" class="fx-on">2D-Pult öffnen/schließen</button>
   <button id="btn-cam-auto" class="fx-on">Auto-Kamera</button>
   <button id="btn-cam-reset">Reset</button>
   <button id="btn-ui">3D-Pult [H]</button>
-  <button onclick="location.href='index.html'">← Vollbild 2D</button>
 </div>
 
-<!-- DAS ECHTE 2D-PULT LÄUFT HIER DIREKT ALS MASTER-INPUT! -->
+<!-- GROSSES, VOLL SICHTBARES & ZOOMBARES 2D-PULT FENSTER -->
 <div id="pult2d-drawer">
   <div id="pult2d-bar">
-    <span>MASTER-INPUT: Dein 2D-Mesh Pult (18 Modi, Weichen, Drops)</span>
-    <button id="btn-hide-2d" style="padding:2px 6px;font-size:10px;">Minimieren</button>
+    <span><b>MASTER 2D-PULT</b> (Audio-Input, 18 Modi & Drops hier einstellen)</span>
+    <div class="row">
+      <span style="color:var(--muted);font-size:10px;">Zoom:</span>
+      <button data-zoom="1.0" class="zoom-btn active" style="padding:2px 6px;font-size:10px;">100%</button>
+      <button data-zoom="0.85" class="zoom-btn" style="padding:2px 6px;font-size:10px;">85%</button>
+      <button data-zoom="0.7" class="zoom-btn" style="padding:2px 6px;font-size:10px;">70%</button>
+      <button id="btn-max-2d" style="padding:2px 7px;font-size:10px;">Vollbild</button>
+      <button id="btn-hide-2d" style="padding:2px 8px;font-size:10px;background:var(--accent);color:#05030f;font-weight:700;">Fertig / Ausblenden ✕</button>
+    </div>
   </div>
-  <iframe id="pult2d-frame" src="index.html" allow="microphone; display-capture"></iframe>
+  <div id="iframe-wrap">
+    <iframe id="pult2d-frame" src="index.html" allow="microphone; display-capture"></iframe>
+  </div>
 </div>
 
 <div id="desk">
   <!-- 1. INPUT-QUELLE & FALLBACK -->
   <div class="sec">
-    <div class="sec-head"><span>Pixelmap-Quelle</span><span id="fps-lbl">60 FPS</span></div>
+    <div class="sec-head"><span>Pixelmap-Quelle</span></div>
     <div class="row">
       <button id="src-2d" class="active">2D-Pult (Master)</button>
       <button id="src-int">Intern (Fallback)</button>
@@ -328,7 +352,7 @@ const st = {
   autoCam: true
 };
 
-// --- PIXELMAP CANVAS & DIREKT-ABGRIFF AUS DEM EINGEBETTETEN 2D-PULT ---
+// --- PIXELMAP CANVAS & DIREKT-ABGRIFF AUS DEM 2D-PULT ---
 const srcCanvas = document.getElementById('src-canvas');
 const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
 const SW = 96, SH = 54;
@@ -339,7 +363,6 @@ function grab2DPultCanvas() {
   if (!st.use2DPult || !pultFrame || !pultFrame.contentWindow) return false;
   try {
     const doc = pultFrame.contentWindow.document;
-    // Größtes sichtbares Canvas im 2D-Pult finden
     const canvases = Array.from(doc.querySelectorAll('canvas'));
     let best = null, maxArea = 0;
     for (const c of canvases) {
@@ -354,7 +377,7 @@ function grab2DPultCanvas() {
   return false;
 }
 
-// --- VISUELLE ENERGIE & FARB-ANALYSE AUS DEM PIXELMAP-BILD ---
+// --- VISUELLE ENERGIE & FARB-ANALYSE ---
 let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
 let avgEnergy = 0.25, songSection = 'GROOVE';
 
@@ -371,11 +394,8 @@ function analyzePixelEnergy(pixels) {
       const lum = r * 0.3 + g * 0.59 + b * 0.11;
 
       const distCenter = Math.abs(x - SW / 2) / (SW / 2);
-      if (distCenter < 0.35) {
-        centerLum += lum; cCount++;
-      } else {
-        midLum += lum; mCount++;
-      }
+      if (distCenter < 0.35) { centerLum += lum; cCount++; }
+      else { midLum += lum; mCount++; }
       if (lum > 0.78) highFlash += lum;
       hCount++;
     }
@@ -516,7 +536,7 @@ scene.add(topTruss);
   scene.add(tower);
 });
 
-// LED Pixel-Wall (16 x 9 = 1:1 Abbildung des 2D-Mesh!)
+// LED Pixel-Wall (16 x 9)
 const wallGroup = new THREE.Group();
 scene.add(wallGroup);
 const wallCols = 16, wallRows = 9;
@@ -623,7 +643,6 @@ function updateStage(t, pixels, frameCount) {
 
   const strobeOff = st.strobe && (frameCount % 4 < 2);
 
-  // 1. LED Pixel-Wall
   wallGroup.visible = st.showWall;
   if (st.showWall) {
     for (let i = 0; i < wallPanels.length; i++) {
@@ -639,7 +658,6 @@ function updateStage(t, pixels, frameCount) {
     }
   }
 
-  // 2. Moving Heads
   const dynScale = songSection === 'DROP' ? 1.25 : songSection === 'CALM' ? 0.45 : 0.85;
 
   for (let i = 0; i < movingHeads.length; i++) {
@@ -751,6 +769,23 @@ function toggleDrawer() {
 }
 toggle2DBtn.onclick = toggleDrawer;
 document.getElementById('btn-hide-2d').onclick = toggleDrawer;
+
+document.getElementById('btn-max-2d').onclick = (e) => {
+  drawer.classList.toggle('fullscreen-2d');
+  e.target.classList.toggle('fx-on', drawer.classList.contains('fullscreen-2d'));
+};
+
+// Zoom-Stufen für das 2D-Pult im Iframe, damit auch auf kleinen Screens ALLES komplett sichtbar ist
+document.querySelectorAll('.zoom-btn').forEach(btn => {
+  btn.onclick = () => {
+    const z = parseFloat(btn.dataset.zoom);
+    pultFrame.style.transform = `scale(${z})`;
+    pultFrame.style.width = `${100 / z}%`;
+    pultFrame.style.height = `${100 / z}%`;
+    document.querySelectorAll('.zoom-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  };
+});
 
 document.getElementById('src-2d').onclick = () => {
   st.use2DPult = true;
