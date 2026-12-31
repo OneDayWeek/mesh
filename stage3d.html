@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.4.0 – Melodie-Tracker & Chaser-Regie</title>
+<title>Mesh 3D Lichtpult v0.4.1 – Fix Audio & Bühne</title>
 <style>
   :root {
     --bg: #05030f;
@@ -25,7 +25,6 @@
   }
   #three-wrap { position: fixed; inset: 0; z-index: 1; }
 
-  /* HUD oben links: Melodie-Note, Tonhöhe & Songpart */
   #hud-box {
     position: fixed;
     top: 12px;
@@ -203,10 +202,9 @@
 
 <div id="three-wrap"></div>
 
-<!-- HUD: MELODIE-NOTE, TONHÖHEN-BALKEN & CHASER-SCHRITT -->
 <div id="hud-box">
   <div class="hud-row">
-    <span>v0.4.0 · REGIE:</span>
+    <span>v0.4.1 · REGIE:</span>
     <span class="badge" id="part-badge">GROOVE</span>
   </div>
   <div class="hud-row">
@@ -228,7 +226,7 @@
 </div>
 
 <div id="desk">
-  <!-- 1. AUDIO-INPUT & 2 FARBEN (+ WEISS STROBE) -->
+  <!-- 1. AUDIO-INPUT & 2 FARBEN -->
   <div class="sec">
     <div class="sec-head"><span>Audio-Input</span><span id="audio-stat">Demo</span></div>
     <div class="row">
@@ -257,7 +255,7 @@
     </div>
   </div>
 
-  <!-- 2. CHASER & MELODIE-REGIE (STATT GEFLACKER!) -->
+  <!-- 2. CHASER & MELODIE-REGIE -->
   <div class="sec">
     <div class="sec-head"><span>Lauflicht-Muster (Chaser)</span></div>
     <div class="row" id="chase-btns">
@@ -266,12 +264,12 @@
       <button data-ch="lr">Links → Rechts</button>
       <button data-ch="alt">Gerade / Ungerade</button>
     </div>
-    <div class="slider-row"><span>Grundlicht</span><input type="range" id="s-base" min="0.0" max="0.65" step="0.02" value="0.24"><span class="val" id="v-base">0.24</span></div>
+    <div class="slider-row"><span>Grundlicht</span><input type="range" id="s-base" min="0.05" max="0.75" step="0.02" value="0.30"><span class="val" id="v-base">0.30</span></div>
     <div class="slider-row"><span>Dimmer-Trägheit</span><input type="range" id="s-rel" min="0.75" max="0.97" step="0.01" value="0.90"><span class="val" id="v-rel">0.90</span></div>
-    <div class="slider-row"><span>Reaktions-Gate</span><input type="range" id="s-gate" min="0.05" max="0.75" step="0.02" value="0.25"><span class="val" id="v-gate">0.25</span></div>
+    <div class="slider-row"><span>Reaktions-Gate</span><input type="range" id="s-gate" min="0.05" max="0.75" step="0.02" value="0.22"><span class="val" id="v-gate">0.22</span></div>
   </div>
 
-  <!-- 3. PAN & TILT (NUR SONGPART-GESTEUERT) -->
+  <!-- 3. PAN & TILT -->
   <div class="sec">
     <div class="sec-head"><span>Pan / Tilt (Songpart-Bewegung)</span></div>
     <div class="row" id="move-btns">
@@ -295,9 +293,9 @@
       <button id="b-blackout">Blackout [B]</button>
       <button id="b-drop-fx" class="fx-on">Drop-Blinder</button>
     </div>
-    <div class="slider-row"><span>Input-Gain</span><input type="range" id="s-gain" min="0.4" max="2.5" step="0.05" value="1.15"><span class="val" id="v-gain">1.15</span></div>
-    <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.5" max="2.2" step="0.05" value="1.05"><span class="val" id="v-beam">1.05</span></div>
-    <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.1" max="1.0" step="0.05" value="0.58"><span class="val" id="v-fog">0.58</span></div>
+    <div class="slider-row"><span>Input-Gain</span><input type="range" id="s-gain" min="0.4" max="2.5" step="0.05" value="1.20"><span class="val" id="v-gain">1.20</span></div>
+    <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.5" max="2.2" step="0.05" value="1.10"><span class="val" id="v-beam">1.10</span></div>
+    <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.15" max="1.0" step="0.05" value="0.62"><span class="val" id="v-fog">0.62</span></div>
   </div>
 </div>
 
@@ -315,50 +313,68 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const PALETTES = [
-  ['#ff2bd0', '#3dffc8'], // 0 Magenta / Cyan
-  ['#3a1cff', '#ff9500'], // 1 Congo / Amber
-  ['#ff0033', '#d8f3ff'], // 2 Rot / Kaltweiß
-  ['#6a00f4', '#00f5d4'], // 3 UV / Türkis
-  ['#00e676', '#ffea00'], // 4 Grün / Gold
-  ['#0066ff', '#ff6b00']  // 5 Blau / Orange
+  ['#ff2bd0', '#3dffc8'],
+  ['#3a1cff', '#ff9500'],
+  ['#ff0033', '#d8f3ff'],
+  ['#6a00f4', '#00f5d4'],
+  ['#00e676', '#ffea00'],
+  ['#0066ff', '#ff6b00']
 ];
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 const st = {
-  col1: '#ff2bd0', // Farbe 1: Grundfläche / Bass-Sweep
-  col2: '#3dffc8', // Farbe 2: Melodie-Spot / Akzent
-  chaserMode: 'melody', // melody | inout | lr | alt
-  baseDimmer: 0.24,     // Ruhiges Grundlicht (verhindert Schwarz-Weiß-Flackern)
-  release: 0.90,        // Dimmer-Trägheit (wie Glühwendel)
-  gate: 0.25,           // Reaktions-Schwelle
-  masterGain: 1.15,
+  col1: '#ff2bd0',
+  col2: '#3dffc8',
+  chaserMode: 'melody',
+  baseDimmer: 0.30,
+  release: 0.90,
+  gate: 0.22,
+  masterGain: 1.20,
   moveMode: 'songpart',
   panRange: 0.90,
   tiltBase: 0.32,
   moveSpeed: 0.55,
-  beamWidth: 1.05,
-  fogOpacity: 0.58,
+  beamWidth: 1.10,
+  fogOpacity: 0.62,
   blinder: false,
-  manualStrobe: false,  // Strobe nur noch manuell oder beim Drop!
+  manualStrobe: false,
   blackout: false,
   dropBlinder: true,
   autoCam: true,
   srcMode: 'demo'
 };
 
-// --- AUDIO ENGINE ---
-let actx, analyser, freqData, micStream, audioEl, fileSrc;
+// --- AUDIO ENGINE (FIX: KEIN DOPPELTER ECHO-PFAD BEI AUDIO-DATEI!) ---
+let actx = null, analyser = null, freqData = null;
+let micStream = null, micNode = null, sysStream = null, sysNode = null;
+let audioEl = null, fileNode = null;
 
 function initAudio() {
   if (!actx) {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = actx.createAnalyser();
-    analyser.fftSize = 2048; // Hohe Auflösung für echte Tonhöhen-/Melodie-Erkennung!
+    analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.80;
     freqData = new Uint8Array(analyser.frequencyBinCount);
   }
   if (actx.state === 'suspended') actx.resume();
+}
+
+function disconnectOtherSources(keep) {
+  if (keep !== 'mic' && micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+    if (micNode) { try { micNode.disconnect(); } catch (_) {} micNode = null; }
+  }
+  if (keep !== 'sys' && sysStream) {
+    sysStream.getTracks().forEach(t => t.stop());
+    sysStream = null;
+    if (sysNode) { try { sysNode.disconnect(); } catch (_) {} sysNode = null; }
+  }
+  if (keep !== 'file' && audioEl) {
+    audioEl.pause();
+  }
 }
 
 function setAudioButtons(id, label) {
@@ -369,9 +385,11 @@ function setAudioButtons(id, label) {
 document.getElementById('b-mic').onclick = async () => {
   try {
     initAudio();
-    if (audioEl) audioEl.pause();
+    disconnectOtherSources('mic');
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    actx.createMediaStreamSource(micStream).connect(analyser);
+    micNode = actx.createMediaStreamSource(micStream);
+    micNode.connect(analyser);
+    // WICHTIG: Mikrofon NICHT an actx.destination verbinden (sonst Rückkopplung/Echo!)
     st.srcMode = 'mic';
     setAudioButtons('b-mic', 'Mikrofon');
   } catch (e) { alert('Mikrofon nicht verfügbar'); }
@@ -380,11 +398,13 @@ document.getElementById('b-mic').onclick = async () => {
 document.getElementById('b-sys').onclick = async () => {
   try {
     initAudio();
-    if (audioEl) audioEl.pause();
-    const sysStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    disconnectOtherSources('sys');
+    sysStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
     const audioTracks = sysStream.getAudioTracks();
     if (!audioTracks.length) { alert('Bitte beim Teilen "Audio teilen" anhaken!'); return; }
-    actx.createMediaStreamSource(new MediaStream(audioTracks)).connect(analyser);
+    sysNode = actx.createMediaStreamSource(new MediaStream(audioTracks));
+    sysNode.connect(analyser);
+    // WICHTIG: Systemton NICHT an actx.destination verbinden (sonst doppelter Echo-Sound!)
     st.srcMode = 'sys';
     setAudioButtons('b-sys', 'Systemton');
   } catch (e) {}
@@ -395,58 +415,50 @@ document.getElementById('f-in').onchange = e => {
   const file = e.target.files[0];
   if (!file) return;
   initAudio();
+  disconnectOtherSources('file');
   if (!audioEl) {
     audioEl = new Audio();
     audioEl.crossOrigin = 'anonymous';
-    fileSrc = actx.createMediaElementSource(audioEl);
-    fileSrc.connect(analyser);
+    fileNode = actx.createMediaElementSource(audioEl);
+    fileNode.connect(analyser);
+    // Nur die Audio-Datei geht einmal sauber an den Ausgang
     analyser.connect(actx.destination);
   }
   audioEl.src = URL.createObjectURL(file);
   audioEl.play();
   st.srcMode = 'file';
   setAudioButtons('b-file', file.name.slice(0, 14));
+  e.target.value = '';
 };
 
 document.getElementById('b-demo').onclick = () => {
-  if (audioEl) audioEl.pause();
+  disconnectOtherSources('demo');
   st.srcMode = 'demo';
   setAudioButtons('b-demo', 'Demo');
 };
 
-// --- MUSIKALISCHE ANALYSE: MELODIE-PITCH, ONSET-TRIGGER & SONGPART ---
+// --- MUSIKALISCHE ANALYSE ---
 let smoothBass = 0, smoothMelody = 0;
-let pitchNorm = 0.5;       // 0.0 (tiefe Melodie-Note) bis 1.0 (hohe Melodie-Note)
-let smoothPitchPos = 0.5;  // Weich geglättete Position für den Melodie-Verfolger
-let currentNoteName = '--';
-
-let chaseStep = 0;         // Aktueller Schritt des Lauflichts (0..7)
-let stepCooldown = 0;      // Sperrzeit gegen Doppel-Trigger (verhindert Flackern!)
-let prevOnsetEnergy = 0;
-let stepAccent = 0;        // Helligkeits-Akzent beim Step-Wechsel
-
+let pitchNorm = 0.5, smoothPitchPos = 0.5, currentNoteName = '--';
+let chaseStep = 0, stepCooldown = 0, prevOnsetEnergy = 0, stepAccent = 0;
 let longEnergy = 0.25, shortEnergy = 0.25;
-let songPart = 'GROOVE';   // IDLE | BREAK | BUILD | GROOVE | DROP
-let dropFlashTimer = 0;
+let songPart = 'GROOVE', dropFlashTimer = 0;
 
 const chaseDots = document.querySelectorAll('#chase-dots .cdot');
 
 function analyzeMusic(t) {
-  let rawBass = 0, rawMel = 0;
-  let detectedFreq = 0;
+  let rawBass = 0, rawMel = 0, detectedFreq = 0;
 
   if (st.srcMode === 'demo' || !analyser) {
-    // Simuliert einen echten Track mit einer 8-Noten-Synth-Melodie + Songparts
     const cycle = (t * 0.075) % 1;
     let mult = 1.0;
-    if (cycle < 0.12) mult = 0.10;       // Stille (IDLE)
-    else if (cycle < 0.30) mult = 0.55;  // Break (nur Melodie spielt!)
-    else if (cycle < 0.45) mult = 0.85;  // Build-up
-    else if (cycle < 0.75) mult = 1.25;  // Drop
-    else mult = 0.95;                    // Groove
+    if (cycle < 0.12) mult = 0.10;
+    else if (cycle < 0.30) mult = 0.55;
+    else if (cycle < 0.45) mult = 0.85;
+    else if (cycle < 0.75) mult = 1.25;
+    else mult = 0.95;
 
-    // Melodie-Linie (wechselt alle 0.5s sauber die Tonhöhe wie ein Synth-Arpeggio)
-    const melodyScale = [261.6, 329.6, 392.0, 493.9, 523.3, 493.9, 392.0, 329.6]; // C4 E4 G4 B4 C5 ...
+    const melodyScale = [261.6, 329.6, 392.0, 493.9, 523.3, 493.9, 392.0, 329.6];
     const noteIdx = Math.floor(t * 2.0) % melodyScale.length;
     detectedFreq = melodyScale[noteIdx];
     const noteEnv = Math.pow(Math.max(0, 1 - ((t * 2.0) % 1) * 0.85), 1.4);
@@ -461,14 +473,12 @@ function analyzeMusic(t) {
     const nyquist = actx.sampleRate / 2;
     const binHz = nyquist / freqData.length;
 
-    // 1. Subbass / Kick Energie (30 - 130 Hz)
     const bStart = Math.max(1, Math.floor(30 / binHz));
     const bEnd   = Math.max(bStart + 1, Math.floor(130 / binHz));
     let bSum = 0;
     for (let i = bStart; i <= bEnd; i++) bSum += freqData[i];
     rawBass = ((bSum / (bEnd - bStart + 1)) / 255) * st.masterGain;
 
-    // 2. Melodie-Tonhöhen-Tracker (180 - 1200 Hz: sucht den dominanten musikalischen Ton!)
     const mStart = Math.floor(180 / binHz);
     const mEnd   = Math.floor(1200 / binHz);
     let maxVal = 0, maxBin = mStart, mSum = 0;
@@ -478,27 +488,21 @@ function analyzeMusic(t) {
       if (v > maxVal) { maxVal = v; maxBin = i; }
     }
     rawMel = ((maxVal / 255) * 0.7 + ((mSum / (mEnd - mStart + 1)) / 255) * 0.3) * st.masterGain;
-    if (maxVal > 45) {
-      detectedFreq = maxBin * binHz;
-    }
+    if (maxVal > 45) detectedFreq = maxBin * binHz;
   }
 
-  // Gate anwenden: unterhalb Schwelle = ruhig
   const gatedBass = rawBass > st.gate ? Math.min(1.5, (rawBass - st.gate) / (1 - st.gate)) : 0;
   const gatedMel  = rawMel  > st.gate ? Math.min(1.5, (rawMel  - st.gate) / (1 - st.gate)) : 0;
 
-  // Weiche Dimmer-Trägheit (kein hartes Zittern)
   smoothBass   = gatedBass > smoothBass   ? gatedBass   : smoothBass   * st.release;
   smoothMelody = gatedMel  > smoothMelody ? gatedMel    : smoothMelody * st.release;
   if (smoothBass < 0.01) smoothBass = 0;
   if (smoothMelody < 0.01) smoothMelody = 0;
 
-  // Tonhöhe in Note & 0..1 Position umrechnen (logarithmisch nach MIDI-Noten!)
   if (detectedFreq > 60 && gatedMel > 0.05) {
     const midi = 69 + 12 * Math.log2(detectedFreq / 440);
-    const noteName = NOTE_NAMES[Math.round(midi) % 12] + Math.floor(Math.round(midi) / 12 - 1);
-    currentNoteName = noteName;
-    // Mappt MIDI 52 (E3) bis 84 (C6) auf 0.0 bis 1.0
+    const noteIdx = ((Math.round(midi) % 12) + 12) % 12;
+    currentNoteName = NOTE_NAMES[noteIdx] + Math.floor(Math.round(midi) / 12 - 1);
     const targetNorm = Math.min(1, Math.max(0, (midi - 52) / 32));
     pitchNorm += (targetNorm - pitchNorm) * 0.18;
   } else if (gatedMel <= 0.05) {
@@ -506,18 +510,16 @@ function analyzeMusic(t) {
   }
   smoothPitchPos += (pitchNorm - smoothPitchPos) * 0.12;
 
-  // Onset-Detektor für saubere Chaser-Schritte (mit Mindestsperrzeit = kein Geflacker!)
   if (stepCooldown > 0) stepCooldown--;
   const triggerSig = Math.max(gatedBass, gatedMel * 0.85);
   if (triggerSig > 0.28 && (triggerSig - prevOnsetEnergy) > 0.12 && stepCooldown === 0) {
     chaseStep = (chaseStep + 1) % 8;
     stepAccent = 1.0;
-    stepCooldown = 14; // Mindestens ~230ms zwischen zwei Schritten -> absolut flackerfrei!
+    stepCooldown = 14;
   }
   prevOnsetEnergy = triggerSig * 0.7 + prevOnsetEnergy * 0.3;
   stepAccent *= st.release;
 
-  // Songpart-Analyse
   const energy = smoothBass * 0.55 + smoothMelody * 0.45;
   const prevPart = songPart;
   if (energy < 0.03) {
@@ -526,23 +528,15 @@ function analyzeMusic(t) {
     shortEnergy = shortEnergy * 0.95 + energy * 0.05;
     longEnergy  = longEnergy  * 0.993 + energy * 0.007;
 
-    if (smoothBass < 0.18 && smoothMelody > 0.25) {
-      songPart = 'BREAK'; // Melodie ohne Bass -> ruhige Melodie-Show!
-    } else if (shortEnergy > longEnergy * 1.28 && smoothBass > 0.48) {
-      songPart = 'DROP';
-    } else if (shortEnergy > longEnergy * 1.08) {
-      songPart = 'BUILD';
-    } else {
-      songPart = 'GROOVE';
-    }
+    if (smoothBass < 0.18 && smoothMelody > 0.25) songPart = 'BREAK';
+    else if (shortEnergy > longEnergy * 1.28 && smoothBass > 0.48) songPart = 'DROP';
+    else if (shortEnergy > longEnergy * 1.08) songPart = 'BUILD';
+    else songPart = 'GROOVE';
   }
 
-  if (prevPart !== 'DROP' && songPart === 'DROP' && st.dropBlinder) {
-    dropFlashTimer = 10;
-  }
+  if (prevPart !== 'DROP' && songPart === 'DROP' && st.dropBlinder) dropFlashTimer = 10;
   if (dropFlashTimer > 0) dropFlashTimer--;
 
-  // HUD aktualisieren
   document.getElementById('note-lbl').textContent = currentNoteName;
   const dot = document.getElementById('pitch-dot');
   dot.style.left = (smoothPitchPos * 82) + '%';
@@ -557,11 +551,11 @@ function analyzeMusic(t) {
   else { badge.style.background = 'rgba(255,255,255,0.14)'; badge.style.color = '#f2f1fa'; }
 }
 
-// --- THREE.JS 3D BÜHNE ---
+// --- THREE.JS 3D BÜHNE (FIX: SICHTBARE BÜHNENBELEUCHTUNG + GLOW) ---
 const wrap = document.getElementById('three-wrap');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05030f);
-scene.fog = new THREE.FogExp2(0x05030f, 0.028);
+scene.background = new THREE.Color(0x070516);
+scene.fog = new THREE.FogExp2(0x070516, 0.022);
 
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
 const defaultCamPos = new THREE.Vector3(0, 4.6, 15.2);
@@ -577,20 +571,32 @@ controls.enableDamping = true;
 controls.target.set(0, 3.2, 0);
 controls.maxPolarAngle = Math.PI * 0.49;
 
+// Sichtbarer Bühnenboden mit deutlichen Kanten & Gitter
 const stageFloor = new THREE.Mesh(
   new THREE.BoxGeometry(19, 0.4, 11),
-  new THREE.MeshStandardMaterial({ color: 0x0d0b1a, roughness: 0.35, metalness: 0.6 })
+  new THREE.MeshStandardMaterial({ color: 0x16122e, roughness: 0.4, metalness: 0.5 })
 );
 stageFloor.position.set(0, -0.2, 0);
 scene.add(stageFloor);
 
-const grid = new THREE.GridHelper(38, 38, 0x26204a, 0x120f26);
+const stageRim = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(19.02, 0.42, 11.02)),
+  new THREE.LineBasicMaterial({ color: 0x3dffc8, transparent: true, opacity: 0.35 })
+);
+stageRim.position.set(0, -0.2, 0);
+scene.add(stageRim);
+
+const grid = new THREE.GridHelper(38, 38, 0x362d6b, 0x1a1538);
 grid.position.y = -0.39;
 scene.add(grid);
 
-scene.add(new THREE.AmbientLight(0x2a2450, 1.4));
+// Kräftigere Grundbeleuchtung, damit die 3D-Bühne niemals im Blackscreen verschwindet
+scene.add(new THREE.AmbientLight(0x52488a, 2.2));
+const frontLight = new THREE.DirectionalLight(0xa29bfe, 1.5);
+frontLight.position.set(4, 12, 14);
+scene.add(frontLight);
 
-const trussMat = new THREE.MeshStandardMaterial({ color: 0x44485c, metalness: 0.8, roughness: 0.3 });
+const trussMat = new THREE.MeshStandardMaterial({ color: 0x5c627d, metalness: 0.7, roughness: 0.3 });
 [-2.4, 0.5].forEach(z => {
   const tr = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.28, 0.28), trussMat);
   tr.position.set(0, 7.2, z);
@@ -604,21 +610,21 @@ const trussMat = new THREE.MeshStandardMaterial({ color: 0x44485c, metalness: 0.
   });
 });
 
-// --- 16 MOVING HEADS (8 OBEN AN DER TRAVERSE + 8 AM BODEN, INDEX 0..7 VON LINKS NACH RECHTS) ---
+// --- 16 MOVING HEADS ---
 const topHeads = [];
 const floorHeads = [];
 
 function createMovingHead({ x, y, z, isFloor, index, total, beamRadius }) {
-  const normX = (index / (total - 1)) * 2 - 1; // -1 (links) bis +1 (rechts)
-  const uPos  = index / (total - 1);          // 0.0 bis 1.0
+  const normX = (index / (total - 1)) * 2 - 1;
+  const uPos  = index / (total - 1);
 
   const root = new THREE.Group();
   root.position.set(x, y, z);
   scene.add(root);
 
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(0.44, 0.16, 0.44),
-    new THREE.MeshStandardMaterial({ color: 0x1b1b26, metalness: 0.7, roughness: 0.3 })
+    new THREE.BoxGeometry(0.46, 0.16, 0.46),
+    new THREE.MeshStandardMaterial({ color: 0x262638, metalness: 0.6, roughness: 0.3 })
   );
   root.add(base);
 
@@ -627,8 +633,8 @@ function createMovingHead({ x, y, z, isFloor, index, total, beamRadius }) {
   root.add(panGroup);
 
   const yoke = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.3, 0.11),
-    new THREE.MeshStandardMaterial({ color: 0x262636 })
+    new THREE.BoxGeometry(0.52, 0.3, 0.11),
+    new THREE.MeshStandardMaterial({ color: 0x33334a })
   );
   panGroup.add(yoke);
 
@@ -636,13 +642,13 @@ function createMovingHead({ x, y, z, isFloor, index, total, beamRadius }) {
   panGroup.add(tiltGroup);
 
   const headMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.15, 0.19, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color: 0x14141e, metalness: 0.8, roughness: 0.2 })
+    new THREE.CylinderGeometry(0.16, 0.2, 0.4, 16),
+    new THREE.MeshStandardMaterial({ color: 0x1e1e2e, metalness: 0.7, roughness: 0.2 })
   );
   tiltGroup.add(headMesh);
 
   const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.14, 16), lensMat);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.15, 16), lensMat);
   lens.position.y = isFloor ? 0.205 : -0.205;
   lens.rotation.x = isFloor ? -Math.PI / 2 : Math.PI / 2;
   tiltGroup.add(lens);
@@ -655,7 +661,7 @@ function createMovingHead({ x, y, z, isFloor, index, total, beamRadius }) {
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0,
+    opacity: 0.35,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending
@@ -667,7 +673,7 @@ function createMovingHead({ x, y, z, isFloor, index, total, beamRadius }) {
   return {
     root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
     isFloor, index, normX, uPos,
-    curDim: 0, curPan: normX * 0.4, curTilt: 0.3
+    curDim: 0.3, curPan: normX * 0.4, curTilt: 0.3
   };
 }
 
@@ -677,62 +683,48 @@ for (let i = 0; i < 8; i++) {
   floorHeads.push(createMovingHead({ x: nx * 6.0, y: 0.08, z: 2.5, isFloor: true, index: i, total: 8, beamRadius: 1.05 }));
 }
 
-// Strobe-Leiste (Reines Weiß, nur manuell oder Drop)
 const strobes = [];
 for (let i = 0; i < 6; i++) {
   const nx = (i / 5) * 2 - 1;
-  const mat = new THREE.MeshBasicMaterial({ color: 0x111118 });
+  const mat = new THREE.MeshBasicMaterial({ color: 0x1a1a28 });
   const bar = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 0.16), mat);
   bar.position.set(nx * 5.2, 6.55, -2.35);
   scene.add(bar);
   strobes.push(mat);
 }
 
-// --- CHASER-GEWICHTUNG BERECHNEN (WELCHE LAMPE IST GERADE DRAN?) ---
+// --- CHASER & SHOW-REGIE ---
 function getChaserWeight(idx, uPos) {
   if (st.chaserMode === 'melody') {
-    // Weicher Verfolger-Spot, der exakt der Tonhöhe (smoothPitchPos) folgt!
     const dist = Math.abs(uPos - smoothPitchPos);
     return Math.max(0, 1 - dist * 3.4);
   }
   if (st.chaserMode === 'inout') {
-    // Symmetrisches Lauflicht von außen (0,7) nach innen (3,4)
-    const pair = idx < 4 ? idx : 7 - idx; // 0, 1, 2, 3
-    const activePair = chaseStep % 4;
-    return pair === activePair ? 1.0 : 0.0;
+    const pair = idx < 4 ? idx : 7 - idx;
+    return pair === (chaseStep % 4) ? 1.0 : 0.0;
   }
-  if (st.chaserMode === 'lr') {
-    // Klassischer 8er-Stepper von links nach rechts
-    return idx === chaseStep ? 1.0 : 0.0;
-  }
-  if (st.chaserMode === 'alt') {
-    // Gerade / Ungerade im Wechsel
-    return (idx % 2) === (chaseStep % 2) ? 1.0 : 0.0;
-  }
+  if (st.chaserMode === 'lr') return idx === chaseStep ? 1.0 : 0.0;
+  if (st.chaserMode === 'alt') return (idx % 2) === (chaseStep % 2) ? 1.0 : 0.0;
   return 0.5;
 }
 
-// --- SHOW-REGIE UPDATE ---
 let movePhase = 0;
 
 function updateShow(dt, frameCount) {
   const isBlinder = st.blinder || dropFlashTimer > 0;
   const isStrobeOn = st.manualStrobe && (frameCount % 3 === 0);
 
-  // Strobe-Leiste
   for (let i = 0; i < strobes.length; i++) {
-    if (st.blackout) strobes[i].setHex(0x08080c);
+    if (st.blackout) strobes[i].setHex(0x0a0a12);
     else if (isBlinder || (isStrobeOn && (i + frameCount) % 2 === 0)) strobes[i].setHex(0xffffff);
-    else strobes[i].setHex(0x13131e);
+    else strobes[i].setHex(0x1e1e2e);
   }
 
-  // HUD Chaser-Balken aktualisieren
   chaseDots.forEach((d, idx) => {
     const w = getChaserWeight(idx, idx / 7);
-    d.style.background = w > 0.35 ? st.col2 : 'rgba(255,255,255,0.1)';
+    d.style.background = w > 0.35 ? st.col2 : 'rgba(255,255,255,0.12)';
   });
 
-  // Songpart-Bewegungsgeschwindigkeit (ruhig, kein Beat-Gezappel)
   let partSpeed = 0, partAmp = 0;
   if (songPart === 'IDLE')        { partSpeed = 0.0;  partAmp = 0.0; }
   else if (songPart === 'BREAK')  { partSpeed = 0.35; partAmp = 0.45; }
@@ -748,46 +740,39 @@ function updateShow(dt, frameCount) {
     const h = allHeads[i];
     const chaseW = getChaserWeight(h.index, h.uPos);
 
-    // ZWEITEILIGE REGIE:
-    // - Obere Traverse (topHeads): Spielt die MELODIE & den CHASER in Farbe 2!
-    // - Boden-Heads (floorHeads): Spielen die FLÄCHE & den BASS in Farbe 1 (im Break dunkel)!
     let targetDim = 0;
-    let lampColor = h.isFloor ? st.col1 : st.col2;
+    const lampColor = h.isFloor ? st.col1 : st.col2;
 
     if (!h.isFloor) {
-      // Top-Heads: Grundlicht + Melodie-Verfolger / Chaser
       const activeBoost = chaseW * (0.45 + smoothMelody * 0.65 + stepAccent * 0.35);
       targetDim = st.baseDimmer + activeBoost;
-      if (songPart === 'DROP') targetDim = Math.max(targetDim, 0.5 + smoothBass * 0.6);
+      if (songPart === 'DROP') targetDim = Math.max(targetDim, 0.55 + smoothBass * 0.55);
     } else {
-      // Floor-Heads: Im BREAK aus (damit Melodie alleine wirkt), im GROOVE/DROP Bass-Fläche!
       if (songPart === 'BREAK' || songPart === 'IDLE') {
-        targetDim = st.baseDimmer * 0.35;
+        targetDim = st.baseDimmer * 0.45;
       } else {
-        targetDim = st.baseDimmer * 0.7 + smoothBass * (songPart === 'DROP' ? 0.95 : 0.65);
+        targetDim = st.baseDimmer * 0.75 + smoothBass * (songPart === 'DROP' ? 0.95 : 0.65);
       }
     }
 
-    // Weiches Dimmer-Nachglühen (Glühwendel-Effekt, eliminiert hartes Flackern!)
     h.curDim += (Math.min(1.0, targetDim) - h.curDim) * 0.16;
 
     if (st.blackout || (st.manualStrobe && !isStrobeOn)) {
       h.beamMat.opacity = 0;
-      h.lensMat.color.setHex(0x111116);
+      h.lensMat.color.setHex(0x161622);
     } else if (isBlinder || isStrobeOn) {
       h.lensMat.color.setHex(0xffffff);
       h.beamMat.color.setHex(0xffffff);
-      h.beamMat.opacity = 0.9;
+      h.beamMat.opacity = 0.92;
     } else {
       h.lensMat.color.set(lampColor);
       h.beamMat.color.set(lampColor);
-      h.beamMat.opacity = h.curDim * st.fogOpacity * 1.35;
+      h.beamMat.opacity = Math.max(0.08, h.curDim * st.fogOpacity * 1.45);
     }
 
     const bw = st.beamWidth * (0.85 + h.curDim * 0.35);
     h.beamMesh.scale.set(bw, 1, bw);
 
-    // PAN & TILT (nur nach Songpart)
     let targetPan = h.normX * st.panRange * 0.4;
     let targetTilt = st.tiltBase;
 
