@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.8.0 – Cues & Look-Ahead</title>
+<title>Mesh 3D Lichtpult v0.9.0 – Cues & Look-Ahead</title>
 <style>
   :root {
     --bg: #05030f;
@@ -218,7 +218,7 @@
 <!-- HUD: ECHTZEIT AUTO-BPM + LOCK + TAKT 1-2-3-4 -->
 <div id="hud-box">
   <div class="hud-row">
-    <span>v0.8.0 · <b id="bpm-lbl" style="color:var(--text);font-size:12px;">124 BPM</b> <span id="lock-lbl" style="color:var(--accent);font-size:9px;">(TRACKING)</span></span>
+    <span>v0.9.0 · <b id="bpm-lbl" style="color:var(--text);font-size:12px;">124 BPM</b> <span id="lock-lbl" style="color:var(--accent);font-size:9px;">(TRACKING)</span></span>
     <span class="badge" id="part-badge">GROOVE</span>
   </div>
   <div class="beat-boxes" id="beat-boxes">
@@ -639,7 +639,7 @@
     for (let i = Math.round(200 / hz); i <= Math.round(2500 / hz); i++, n++) flux += Math.max(0, d[i] - prev[i]) / 255;
     for (let i = 1; i < d.length; i++) { const p = (d[i] / 255) ** 2; num += p * i * hz; den += p; }
     prev.set(d);
-    return { sub: band(30, 90), pres: band(1000, 4000), flux: flux / n, cen: den ? num / den : 0 };
+    return { sub: band(30, 90), hi: band(6000, 12000), pres: band(1000, 4000), flux: flux / n, cen: den ? num / den : 0 };
   }
 
   function createDetector() {
@@ -790,11 +790,12 @@
     for (let t = start; t + bar <= F.length * hs; t += bar) {
       const part = F.slice(Math.max(0, Math.round(t / hs)), Math.round((t + bar) / hs));
       const avg = k => part.reduce((a, f) => a + f[k], 0) / part.length;
-      B.push({ t, v: [avg('sub'), avg('pres'), avg('flux'), avg('cen')] });
+      const kick = part.reduce((a, f, i) => a + (i ? Math.max(0, f.sub - part[i - 1].sub) : 0), 0) / part.length;
+      B.push({ t, v: [avg('sub'), avg('pres'), avg('flux'), avg('cen'), kick] });
     }
     if (!B.length) return [];
     // jedes Merkmal relativ zum ganzen Track (0..1)
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 5; k++) {
       const all = B.map(b => b.v[k]).sort((a, b) => a - b);
       const lo = all[Math.floor(all.length * 0.05)], hi = all[Math.floor(all.length * 0.95)];
       for (const b of B) b.v[k] = Math.max(0, Math.min(1, (b.v[k] - lo) / (hi - lo || 1)));
@@ -804,7 +805,7 @@
     const cand = [];
     for (let i = 4; i <= B.length - 4; i++) {
       let n = 0;
-      for (let k = 0; k < 4; k++) n += Math.abs(mean(i, i + 4, k) - mean(i - 4, i, k));
+      for (let k = 0; k < 5; k++) n += Math.abs(mean(i, i + 4, k) - mean(i - 4, i, k));
       cand.push({ i, n });
     }
     const cuts = [0];
@@ -814,16 +815,30 @@
     }
     const anchor = cuts[1] ?? cand.reduce((a, c) => c.n > a.n ? c : a, { i: 0, n: 0 }).i;
     for (const c of cand.sort((a, b) => b.n - a.n))
-      if (c.n > 0.45 && (c.i - anchor) % 4 === 0 && cuts.every(x => Math.abs(x - c.i) >= 8)) cuts.push(c.i);
+      if (c.n > 0.55 && (c.i - anchor) % 4 === 0 && cuts.every(x => Math.abs(x - c.i) >= 8)) cuts.push(c.i);
     cuts.sort((a, b) => a - b);
     const S = cuts.map((a, n) => {
       const b = cuts[n + 1] ?? B.length;
-      return { t: n ? B[a].t : 0, sub: mean(a, b, 0), e: (mean(a, b, 0) + mean(a, b, 1) + mean(a, b, 2)) / 3 };
+      return { a, b, t: n ? B[a].t : 0, sub: mean(a, b, 0), kick: mean(a, b, 4), e: (mean(a, b, 0) + mean(a, b, 1) + mean(a, b, 2)) / 3 };
     });
     const top = Math.max(...S.map(x => x.e));
-    S.forEach((x, n) => x.type = x.sub > 0.6 && x.e > top * 0.85 ? 'DROP' : x.sub < 0.35 ? (n ? 'BREAK' : 'INTRO') : n ? 'GROOVE' : 'INTRO');
-    S.forEach((x, n) => { if (x.type !== 'DROP' && S[n + 1]?.type === 'DROP') x.type = 'BUILD'; });
-    return S.map(x => ({ t: x.t, type: x.type }));
+    // DROP nur als Sprung nach oben; volle Teile ohne Sprung sind GROOVE (Strophe/Refrain)
+    S.forEach((x, n) => {
+      const p = S[n - 1], full = x.sub > 0.55 && x.kick > 0.4 && x.e > top * 0.82;
+      const jump = p && (x.sub - p.sub > 0.2 || x.kick - p.kick > 0.25 || x.e - p.e > 0.2);
+      x.type = full && p && (jump || p.type === 'DROP') ? 'DROP' : x.kick > 0.3 ? 'GROOVE' : n ? 'BREAK' : 'INTRO';
+    });
+    // BUILD nur, wenn sich in den letzten max. 8 Takten vor dem Drop wirklich etwas aufbaut
+    const out = [];
+    S.forEach((x, n) => {
+      out.push({ t: x.t, type: x.type });
+      if (x.type === 'DROP' || S[n + 1]?.type !== 'DROP') return;
+      const from = Math.max(x.a, x.b - 8);
+      const up = k => mean(x.b - 2, x.b, k) - mean(from, from + 2, k);
+      if ((up(1) + up(2) + up(3)) / 3 < 0.12) return;
+      if (from > x.a) out.push({ t: B[from].t, type: 'BUILD' }); else out.at(-1).type = 'BUILD';
+    });
+    return out;
   }
 
   function loadSections() {
@@ -905,13 +920,27 @@
   // Aktive Cues: bei analysierter Datei aus der Timeline, sonst live
   let liveDet = createDetector(), cue = {}, wasDrop = false, an2 = null, d2 = null, prev2 = null;
 
+  let quiet = false, hats = false, kicks = [], hatHits = [], lastSub = 0, lastHi = 0;
+  function detectBeat(t, f) {
+    const beat = 60 / st.bpm;
+    if (f.sub - lastSub > 0.07 && f.sub > 0.3 && t - (kicks.at(-1) ?? -9) > 0.2) kicks.push(t);
+    if (f.hi - lastHi > 0.025 && t - (hatHits.at(-1) ?? -9) > 0.08) hatHits.push(t);
+    lastSub = f.sub; lastHi = f.hi;
+    kicks = kicks.slice(-4); hatHits = hatHits.filter(x => x > t - 2 * beat);
+    if (t - (kicks.at(-1) ?? -9) > 2 * beat) quiet = true;
+    else if (kicks.length > 1 && t - kicks.at(-2) < 2.3 * beat) quiet = false;
+    hats = hatHits.length >= 3;
+  }
+
   function updateCues(dt, nowMs, beatInBar) {
     cue = {};
+    if (st.srcMode === 'demo') quiet = false;
     const playing = st.srcMode !== 'demo' && an2 && !(st.srcMode === 'file' && audioEl.paused);
     if (playing) {
       an2.getByteFrequencyData(d2);
       const f = features(d2, actx.sampleRate, prev2);
       f.sub *= st.masterGain; f.pres *= st.masterGain;
+      detectBeat(nowMs / 1000, f);
       const onOne = (beatInBar === 0 && beatPhase < 0.3) || (beatInBar === 3 && beatPhase > 0.85);
       const live = liveDet(nowMs / 1000, Math.max(dt, 0.001), f, st.bpm, onOne);
       if (st.srcMode === 'file' && duration) {
@@ -926,6 +955,7 @@
       if (sec.level === 3) cue.CUT = false;
       songPart = PART[sec.level];
     }
+    if (quiet && !cue.DROP) { cue.SHOUT = false; if (!sec || sec.type !== 'BUILD') cue.FILL = false; dropFlashTimer = 0; }
     if (cue.DROP) { songPart = 'DROP'; if (!wasDrop && st.dropBlinder) dropFlashTimer = 24; }
     wasDrop = !!cue.DROP;
     const name = ['DROP', 'FILL', 'CUT', 'BUILD', 'SHOUT'].find(k => cue[k]);
@@ -987,12 +1017,24 @@
     heads.push({ x: nx * 6.0, y: 0.1, z:  2.4, isFloor: true,  index: i, normX: nx, curDim: 0.25, curPan: nx * 0.35, curTilt: 0.3 });
   }
 
+  const VARIANTS = ['rl', 'split', 'pingpong', 'scatter'];
+  function variant(name, idx, step) {
+    if (name === 'rl') return Math.floor((7 - idx) / 2) === step % 4 ? 1 : 0;
+    if (name === 'split') return (idx < 4) === (step % 2 === 0) ? 1 : 0;
+    if (name === 'pingpong') { const x = step % 14; return idx === (x < 8 ? x : 14 - x) ? 1 : 0; }
+    return (idx * 5 + step * 3) % 8 < 3 ? 1 : 0;
+  }
+
   function getBeatPatternValue(idx, beatInBar) {
     if (songPart === 'IDLE') return 0;
 
-    const activeChase = st.chaserMode === 'auto'
-      ? (songPart === 'BREAK' ? 'lr' : songPart === 'BUILD' ? 'inout' : songPart === 'DROP' ? 'alt' : 'center')
-      : st.chaserMode;
+    let activeChase = st.chaserMode;
+    if (activeChase === 'auto') {
+      const pool = songPart === 'DROP' ? ['alt', 'split', 'pingpong', 'scatter', 'lr', 'inout']
+        : songPart === 'BREAK' ? ['center', 'inout'] : ['center', 'alt', 'inout', 'split', 'rl'];
+      activeChase = pool[Math.floor(beatCount / 32) % pool.length];
+    }
+    if (VARIANTS.includes(activeChase)) return variant(activeChase, idx, beatInBar);
 
     const pair = idx < 4 ? idx : 7 - idx;
 
@@ -1131,11 +1173,22 @@
       }
 
       if (cue.DROP) targetDim = Math.max(targetDim, 0.7 + beatPulse * 0.3);
-      if (fill) targetDim = h.index === step16 ? 1.0 : st.baseDimmer * 0.4;
+      if (fill) {
+        // jeder Fill bekommt ein anderes Muster
+        const n = Math.floor(beatCount / 4) % 4, x = Math.floor((beatCount + beatPhase) * 4);
+        const lit = n === 0 ? h.index === x % 8 : variant(['split', 'pingpong', 'scatter'][n - 1], h.index, x);
+        targetDim = lit ? 1.0 : st.baseDimmer * 0.4;
+      }
       if (cutOn) targetDim = cutSpot ? 0.55 : 0;
       if (accent) targetDim = 1.0;
       if (cutSpot || accent) lampColor = '#ffffff';
 
+      // Ohne Beat: nur sanftes Atmen; mit Hi-Hat/Shaker leichtes Achtel-Wechselspiel
+      const calm = quiet && !cutOn && !cue.DROP && !fill;
+      if (calm) {
+        targetDim = st.baseDimmer * (1.3 + 0.35 * Math.sin((beatCount + beatPhase) * Math.PI / 4 + h.index * 0.5));
+        if (hats) targetDim *= (Math.floor((beatCount + beatPhase) * 2) + h.index) % 2 ? 1.2 : 0.7;
+      }
       if (sec) {
         if (sec.level === 1 && (h.isFloor || h.index % 2 === 0)) targetDim = 0;
         if (sec.level === 2 && h.isFloor && h.index % 2 === 0) targetDim = 0;
@@ -1144,7 +1197,7 @@
         if (sec.preDrop) targetDim *= 0.12;
       }
 
-      h.curDim += (Math.min(1.0, targetDim) - h.curDim) * (fill || accent ? 0.65 : st.fadeSpeed);
+      h.curDim += (Math.min(1.0, targetDim) - h.curDim) * (fill || accent ? 0.65 : calm ? (hats ? 0.2 : 0.03) : st.fadeSpeed);
       if (cutOn && !cutSpot) h.curDim *= 0.6;
 
       const k = mvMix * mvMix * (3 - 2 * mvMix);
