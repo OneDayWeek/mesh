@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.7.1 – Cues & Look-Ahead</title>
+<title>Mesh 3D Lichtpult v0.8.0 – Cues & Look-Ahead</title>
 <style>
   :root {
     --bg: #05030f;
@@ -50,7 +50,7 @@
     min-width: 235px;
   }
   #hud-box.has-tl { width: min(380px, calc(100vw - 24px)); }
-  #tl { width: 100%; height: 26px; border-radius: 4px; background: rgba(255,255,255,0.07); cursor: pointer; display: none; touch-action: none; }
+  #tl { width: 100%; height: 40px; border-radius: 4px; background: rgba(255,255,255,0.07); cursor: pointer; display: none; touch-action: none; }
   #hud-box.has-tl #tl { display: block; }
   .hud-row {
     display: flex;
@@ -218,7 +218,7 @@
 <!-- HUD: ECHTZEIT AUTO-BPM + LOCK + TAKT 1-2-3-4 -->
 <div id="hud-box">
   <div class="hud-row">
-    <span>v0.7.1 · <b id="bpm-lbl" style="color:var(--text);font-size:12px;">124 BPM</b> <span id="lock-lbl" style="color:var(--accent);font-size:9px;">(TRACKING)</span></span>
+    <span>v0.8.0 · <b id="bpm-lbl" style="color:var(--text);font-size:12px;">124 BPM</b> <span id="lock-lbl" style="color:var(--accent);font-size:9px;">(TRACKING)</span></span>
     <span class="badge" id="part-badge">GROOVE</span>
   </div>
   <div class="beat-boxes" id="beat-boxes">
@@ -234,6 +234,9 @@
   <div class="hud-row"><span>Cue: <b id="cue-lbl">–</b></span><span id="ana-lbl"></span></div>
   <canvas id="tl" title="Klick: 2 Beats vor die Stelle bzw. den Cue springen"></canvas>
   <div class="hud-row" id="tl-key"></div>
+  <div class="hud-row" id="sec-btns" style="display:none; gap:4px; flex-wrap:wrap;">
+    <button data-sec="INTRO">Intro (I)</button><button data-sec="GROOVE">Groove (G)</button><button data-sec="BUILD">Build (U)</button><button data-sec="DROP">Drop (D)</button><button data-sec="BREAK">Break (K)</button><button data-sec="DEL" title="Abschnitt entfernen">⌫</button><button data-sec="AUTO" title="Markierungen verwerfen">Auto</button>
+  </div>
 </div>
 
 <div id="top-controls">
@@ -388,7 +391,7 @@
     if (keep !== 'file' && audioEl) audioEl.pause();
     resetBpmTracker();
     liveDet = createDetector();
-    if (keep !== 'file') { anaRun++; cues = []; duration = 0; showTimeline(false); document.getElementById('ana-lbl').textContent = ''; }
+    if (keep !== 'file') { anaRun++; cues = []; duration = 0; sections = []; grid = null; showTimeline(false); document.getElementById('sec-btns').style.display = 'none'; document.getElementById('ana-lbl').textContent = ''; }
   }
 
   function setAudioButtons(id, label) {
@@ -714,7 +717,8 @@
 
   async function analyzeFile(file) {
     const run = ++anaRun, lbl = document.getElementById('ana-lbl');
-    cues = []; duration = 0; showTimeline(false); lbl.textContent = 'Analysiere …';
+    cues = []; duration = 0; sections = []; grid = null; showTimeline(false); lbl.textContent = 'Analysiere …';
+    secKey = 'mesh-sec:' + file.name + ':' + file.size;
     try {
       const buf = await actx.decodeAudioData(await file.arrayBuffer());
       const sr = buf.sampleRate, N = 1024, hop = Math.round(sr / 43), hs = hop / sr;
@@ -766,11 +770,102 @@
       });
       cues = list.filter(c => c.type === 'SHOUT' || c.end - c.start >= beat * 0.9);
       duration = buf.duration;
+      grid = { start: (off + one * beat) % (4 * beat), bar: 4 * beat };
+      autoSec = autoSections(F, hs, grid.start, grid.bar, cues.filter(c => c.type === 'DROP').map(c => c.start));
+      loadSections();
       lbl.textContent = cues.length + ' Cues, ca. ' + Math.round(bpm) + ' BPM';
       showTimeline(true);
     } catch (e) {
       if (run === anaRun) lbl.textContent = 'Analyse fehlgeschlagen, Live-Erkennung aktiv';
     }
+  }
+
+  // --- v0.8.0: SONG-ABSCHNITTE ---
+  const SEC = { INTRO: ['#5566aa', 1], GROOVE: ['#2f9e7a', 2], BUILD: ['#c98a00', 2], DROP: ['#c4178f', 3], BREAK: ['#3b6fd1', 1] };
+  const PART = { 1: 'BREAK', 2: 'GROOVE', 3: 'DROP' };
+  let sections = [], autoSec = [], grid = null, secKey = '', sec = null;
+
+  function autoSections(F, hs, start, bar, drops) {
+    const B = [];
+    for (let t = start; t + bar <= F.length * hs; t += bar) {
+      const part = F.slice(Math.max(0, Math.round(t / hs)), Math.round((t + bar) / hs));
+      const avg = k => part.reduce((a, f) => a + f[k], 0) / part.length;
+      B.push({ t, v: [avg('sub'), avg('pres'), avg('flux'), avg('cen')] });
+    }
+    if (!B.length) return [];
+    // jedes Merkmal relativ zum ganzen Track (0..1)
+    for (let k = 0; k < 4; k++) {
+      const all = B.map(b => b.v[k]).sort((a, b) => a - b);
+      const lo = all[Math.floor(all.length * 0.05)], hi = all[Math.floor(all.length * 0.95)];
+      for (const b of B) b.v[k] = Math.max(0, Math.min(1, (b.v[k] - lo) / (hi - lo || 1)));
+    }
+    const mean = (a, b, k) => { const x = B.slice(a, b); return x.reduce((s, y) => s + y.v[k], 0) / (x.length || 1); };
+    // Grenzen: deutlicher Unterschied zwischen den 4 Takten davor und danach
+    const cand = [];
+    for (let i = 4; i <= B.length - 4; i++) {
+      let n = 0;
+      for (let k = 0; k < 4; k++) n += Math.abs(mean(i, i + 4, k) - mean(i - 4, i, k));
+      cand.push({ i, n });
+    }
+    const cuts = [0];
+    for (const d of drops) {
+      const i = Math.round((d - start) / bar);
+      if (i > 0 && i < B.length && cuts.every(c => Math.abs(c - i) >= 8)) cuts.push(i);
+    }
+    const anchor = cuts[1] ?? cand.reduce((a, c) => c.n > a.n ? c : a, { i: 0, n: 0 }).i;
+    for (const c of cand.sort((a, b) => b.n - a.n))
+      if (c.n > 0.45 && (c.i - anchor) % 4 === 0 && cuts.every(x => Math.abs(x - c.i) >= 8)) cuts.push(c.i);
+    cuts.sort((a, b) => a - b);
+    const S = cuts.map((a, n) => {
+      const b = cuts[n + 1] ?? B.length;
+      return { t: n ? B[a].t : 0, sub: mean(a, b, 0), e: (mean(a, b, 0) + mean(a, b, 1) + mean(a, b, 2)) / 3 };
+    });
+    const top = Math.max(...S.map(x => x.e));
+    S.forEach((x, n) => x.type = x.sub > 0.6 && x.e > top * 0.85 ? 'DROP' : x.sub < 0.35 ? (n ? 'BREAK' : 'INTRO') : n ? 'GROOVE' : 'INTRO');
+    S.forEach((x, n) => { if (x.type !== 'DROP' && S[n + 1]?.type === 'DROP') x.type = 'BUILD'; });
+    return S.map(x => ({ t: x.t, type: x.type }));
+  }
+
+  function loadSections() {
+    let own = null;
+    try { own = JSON.parse(localStorage.getItem(secKey)); } catch (e) {}
+    sections = Array.isArray(own) ? own : autoSec.slice();
+    document.getElementById('sec-btns').style.display = 'flex';
+  }
+
+  function mark(type) {
+    if (st.srcMode !== 'file' || !grid) return;
+    if (type === 'AUTO') {
+      try { localStorage.removeItem(secKey); } catch (e) {}
+      sections = autoSec.slice(); return;
+    }
+    const now = audioEl.currentTime, bar = grid.bar;
+    if (type === 'DEL') {
+      const i = sections.findLastIndex(x => x.t <= now);
+      if (i > 0) sections.splice(i, 1);
+    } else {
+      // auf die nächste 1 einrasten; eine Grenze in Reichweite von 2 Takten wird verschoben
+      const t = Math.max(0, grid.start + Math.round((now - grid.start) / bar) * bar);
+      const near = sections.findIndex(x => Math.abs(x.t - t) <= 2 * bar);
+      if (near >= 0) sections[near] = { t: near ? t : 0, type };
+      else sections.push({ t, type });
+      sections.sort((a, b) => a.t - b.t);
+    }
+    try { localStorage.setItem(secKey, JSON.stringify(sections)); } catch (e) {}
+  }
+  document.querySelectorAll('#sec-btns button').forEach(b => b.onclick = () => mark(b.dataset.sec));
+  window.addEventListener('keydown', e => {
+    const type = { i: 'INTRO', g: 'GROOVE', u: 'BUILD', d: 'DROP', k: 'BREAK' }[e.key.toLowerCase()];
+    if (type && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) mark(type);
+  });
+
+  // Aktueller Abschnitt inkl. Stufe, Fortschritt und dunklem Takt vor dem Drop
+  function currentSection() {
+    if (st.srcMode !== 'file' || !sections.length || !duration) return null;
+    const t = audioEl.currentTime, i = Math.max(0, sections.findLastIndex(x => x.t <= t));
+    const x = sections[i], next = sections[i + 1], end = next ? next.t : duration;
+    return { type: x.type, level: SEC[x.type][1], since: t - x.t, prog: (t - x.t) / (end - x.t),
+      preDrop: next?.type === 'DROP' && x.type !== 'DROP' && end - t < grid.bar };
   }
 
   const tl = document.getElementById('tl'), tlx = tl.getContext('2d');
@@ -787,15 +882,22 @@
     tlx.clearRect(0, 0, w, h);
     for (const c of cues) {
       tlx.fillStyle = CUE_COL[c.type];
-      tlx.fillRect(c.start / duration * w, ROWS.indexOf(c.type) * h / 5, Math.max(2, (c.end - c.start) / duration * w), h / 5 - 1);
+      tlx.fillRect(c.start / duration * w, 16 + ROWS.indexOf(c.type) * (h - 16) / 5, Math.max(2, (c.end - c.start) / duration * w), (h - 16) / 5 - 1);
     }
+    tlx.font = '9px sans-serif';
+    sections.forEach((x, i) => {
+      const a = x.t / duration * w, len = (sections[i + 1]?.t ?? duration) / duration * w - a;
+      tlx.fillStyle = SEC[x.type][0]; tlx.fillRect(a, 0, len - 1, 14);
+      tlx.fillStyle = '#ffffff'; if (len > 34) tlx.fillText(x.type, a + 3, 10);
+    });
     tlx.fillStyle = '#ffffff';
     tlx.fillRect(audioEl.currentTime / duration * w, 0, 1.5, h);
   }
   tl.onpointerdown = e => {
     const r = tl.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * duration;
-    const row = ROWS[Math.floor((e.clientY - r.top) / r.height * 5)];
-    const hit = cues.find(c => c.type === row && t >= c.start - duration / 150 && t <= c.end + duration / 150);
+    const y = e.clientY - r.top, row = ROWS[Math.floor((y - 16) / (r.height - 16) * 5)];
+    const part = y < 16 && sections.filter(x => x.t <= t).pop();
+    const hit = part ? { start: part.t } : cues.find(c => c.type === row && t >= c.start - duration / 150 && t <= c.end + duration / 150);
     audioEl.currentTime = Math.max(0, (hit ? hit.start : t) - 2 * 60 / st.bpm);
     audioEl.play();
   };
@@ -817,11 +919,18 @@
         for (const c of cues) if (t >= c.start && t <= c.end) cue[c.type] = true;
       } else cue = live;
     }
+    sec = playing ? currentSection() : null;
+    if (sec) {
+      cue.DROP = sec.type === 'DROP' && sec.since < grid.bar;
+      if (sec.level === 1) cue.FILL = cue.SHOUT = false;
+      if (sec.level === 3) cue.CUT = false;
+      songPart = PART[sec.level];
+    }
     if (cue.DROP) { songPart = 'DROP'; if (!wasDrop && st.dropBlinder) dropFlashTimer = 24; }
     wasDrop = !!cue.DROP;
     const name = ['DROP', 'FILL', 'CUT', 'BUILD', 'SHOUT'].find(k => cue[k]);
     const el = document.getElementById('cue-lbl');
-    el.textContent = name || '–'; el.style.color = name ? CUE_COL[name] : '';
+    el.textContent = (sec ? sec.type + (name ? ' · ' : '') : '') + (name || (sec ? '' : '–')); el.style.color = name ? CUE_COL[name] : '';
     drawTimeline();
   }
 
@@ -906,11 +1015,13 @@
       partVotes = {}; lastBar = bar;
     }
     if (cue.DROP) movePart = 'DROP';
+    if (sec) movePart = PART[sec.level];
     const mode = st.moveMode !== 'songpart' ? st.moveMode
       : movePart === 'BREAK' ? 'sweep' : movePart === 'DROP' ? 'cross' : 'fan';
     const amp = { IDLE: 0, BREAK: 0.45, BUILD: 0.75, GROOVE: 0.9, DROP: 1.15 }[movePart];
+    const size = sec && sec.level === 1 ? 0.15 : amp;
     // Überblendung über einen Takt; neue Wechsel erst, wenn die vorige fertig ist
-    if (mvMix >= 1 && (mode !== mvCur.mode || amp !== mvCur.amp)) { mvOld = mvCur; mvCur = { mode, amp }; mvMix = 0; }
+    if (mvMix >= 1 && (mode !== mvCur.mode || size !== mvCur.amp)) { mvOld = mvCur; mvCur = { mode, amp: size }; mvMix = 0; }
     mvMix = Math.min(1, mvMix + dt * st.bpm / 240);
   }
 
@@ -992,7 +1103,7 @@
       ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, bw, bh);
     }
 
-    movePhase += dt * (st.bpm / 60) * (Math.PI * 2 / 16);
+    movePhase += dt * (sec && sec.level < 3 ? 0.5 : 1) * (st.bpm / 60) * (Math.PI * 2 / 16);
 
     updateMovement(dt);
     ctx.globalCompositeOperation = 'lighter';
@@ -1024,6 +1135,14 @@
       if (cutOn) targetDim = cutSpot ? 0.55 : 0;
       if (accent) targetDim = 1.0;
       if (cutSpot || accent) lampColor = '#ffffff';
+
+      if (sec) {
+        if (sec.level === 1 && (h.isFloor || h.index % 2 === 0)) targetDim = 0;
+        if (sec.level === 2 && h.isFloor && h.index % 2 === 0) targetDim = 0;
+        if (sec.type === 'BUILD') targetDim *= 0.5 + 0.5 * sec.prog;
+        if (sec.level === 3 && beatInBar === 0 && beatPhase < 0.25 && (h.index === 0 || h.index === 7)) lampColor = '#ffffff';
+        if (sec.preDrop) targetDim *= 0.12;
+      }
 
       h.curDim += (Math.min(1.0, targetDim) - h.curDim) * (fill || accent ? 0.65 : st.fadeSpeed);
       if (cutOn && !cutSpot) h.curDim *= 0.6;
