@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.6.0 – Beat-Lock & Takt-Regie</title>
+<title>Mesh 3D Lichtpult v0.6.1 – Echtzeit Auto-BPM & Beat-Lock</title>
 <style>
   :root {
     --bg: #05030f;
@@ -33,7 +33,7 @@
     touch-action: none;
   }
 
-  /* HUD oben links: Takt-Zähler 1-2-3-4 + BPM + Songpart */
+  /* HUD oben links: Live-BPM + Lock-Status + Takt 1-2-3-4 */
   #hud-box {
     position: fixed;
     top: 12px;
@@ -47,7 +47,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    min-width: 220px;
+    min-width: 235px;
   }
   .hud-row {
     display: flex;
@@ -212,10 +212,10 @@
 
 <canvas id="stage-canvas"></canvas>
 
-<!-- HUD: TAKT-CLOCK 1-2-3-4 + BPM + SONGPART -->
+<!-- HUD: ECHTZEIT AUTO-BPM + LOCK + TAKT 1-2-3-4 -->
 <div id="hud-box">
   <div class="hud-row">
-    <span>v0.6.0 · <b id="bpm-lbl" style="color:var(--text)">124 BPM</b></span>
+    <span>v0.6.1 · <b id="bpm-lbl" style="color:var(--text);font-size:12px;">124 BPM</b> <span id="lock-lbl" style="color:var(--accent);font-size:9px;">(TRACKING)</span></span>
     <span class="badge" id="part-badge">GROOVE</span>
   </div>
   <div class="beat-boxes" id="beat-boxes">
@@ -231,7 +231,7 @@
 </div>
 
 <div id="top-controls">
-  <button id="btn-tap" style="background:rgba(61,255,200,0.18);border-color:var(--accent);">Tap Tempo</button>
+  <button id="btn-sync1" style="background:rgba(61,255,200,0.18);border-color:var(--accent);">Sync „1“</button>
   <button id="btn-cam-auto" class="fx-on">Auto-Kamera</button>
   <button id="btn-cam-reset">Reset</button>
   <button id="btn-ui">Pult [H]</button>
@@ -241,7 +241,7 @@
 <div id="desk">
   <!-- 1. AUDIO-INPUT & 2 FARBEN -->
   <div class="sec">
-    <div class="sec-head"><span>Audio-Input</span></div>
+    <div class="sec-head"><span>Audio-Input (Live-BPM)</span></div>
     <div class="row">
       <button id="b-mic">Mikrofon</button>
       <button id="b-file">Datei</button>
@@ -260,16 +260,16 @@
         <option value="3">UV / Türkis</option>
         <option value="4">Grün / Gold</option>
       </select>
-      <input type="color" id="c1" value="#ff2bd0" title="Farbe 1 (Boden / Bass-Pulse)">
+      <input type="color" id="c1" value="#ff2bd0" title="Farbe 1 (Boden / Gegen-Takt)">
       <input type="color" id="c2" value="#3dffc8" title="Farbe 2 (Traverse / Chaser)">
       <button id="b-swap-col">⇄</button>
       <button id="b-rand-col">🎲</button>
     </div>
   </div>
 
-  <!-- 2. CHASER-MUSTER (IM TAKT QUANTISIERT!) -->
+  <!-- 2. TAKT-CHASER -->
   <div class="sec">
-    <div class="sec-head"><span>Takt-Chaser (Kein Chaos!)</span></div>
+    <div class="sec-head"><span>Takt-Chaser (1–2–3–4)</span></div>
     <div class="row" id="chase-btns">
       <button data-ch="auto" class="active">Auto-Show</button>
       <button data-ch="inout">Außen ↔ Innen</button>
@@ -279,12 +279,12 @@
     </div>
     <div class="slider-row"><span>Grundlicht</span><input type="range" id="s-base" min="0.05" max="0.65" step="0.02" value="0.22"><span class="val" id="v-base">0.22</span></div>
     <div class="slider-row"><span>Fade-Weichheit</span><input type="range" id="s-fade" min="0.05" max="0.45" step="0.01" value="0.18"><span class="val" id="v-fade">0.18</span></div>
-    <div class="slider-row"><span>Musik-Gate</span><input type="range" id="s-gate" min="0.05" max="0.75" step="0.02" value="0.24"><span class="val" id="v-gate">0.24</span></div>
+    <div class="slider-row"><span>Musik-Gate</span><input type="range" id="s-gate" min="0.05" max="0.75" step="0.02" value="0.22"><span class="val" id="v-gate">0.22</span></div>
   </div>
 
-  <!-- 3. PAN & TILT (NUR ALLE 4 TAKTE / SONGPART) -->
+  <!-- 3. PAN & TILT (4-TAKT BEWEGUNG) -->
   <div class="sec">
-    <div class="sec-head"><span>Pan / Tilt (Ruhige 4-Takt-Bewegung)</span></div>
+    <div class="sec-head"><span>Pan / Tilt (Songpart-Bewegung)</span></div>
     <div class="row" id="move-btns">
       <button data-mv="songpart" class="active">Auto-Songpart</button>
       <button data-mv="sweep">Slow-Sweep</button>
@@ -294,7 +294,7 @@
     </div>
     <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.4" step="0.05" value="0.85"><span class="val" id="v-pan">0.85</span></div>
     <div class="slider-row"><span>Tilt-Höhe</span><input type="range" id="s-tilt" min="-0.4" max="0.9" step="0.05" value="0.30"><span class="val" id="v-tilt">0.30</span></div>
-    <div class="slider-row"><span>BPM-Manuell</span><input type="range" id="s-bpm" min="80" max="165" step="1" value="124"><span class="val" id="v-bpm">124</span></div>
+    <div class="slider-row"><span>BPM-Range</span><select id="bpm-range"><option value="70-150" selected>Standard (70–150)</option><option value="115-175">Techno / DnB (115–175)</option><option value="65-120">HipHop / Downtempo (65–120)</option></select></div>
   </div>
 
   <!-- 4. LIVE-PULT & SHOW-FX -->
@@ -328,12 +328,14 @@
     chaserMode: 'auto',
     baseDimmer: 0.22,
     fadeSpeed: 0.18,
-    gate: 0.24,
+    gate: 0.22,
     masterGain: 1.20,
     moveMode: 'songpart',
     panRange: 0.85,
     tiltBase: 0.30,
     bpm: 124,
+    bpmMin: 70,
+    bpmMax: 150,
     beamWidth: 1.10,
     fogOpacity: 0.62,
     blinder: false,
@@ -354,10 +356,15 @@
       actx = new (window.AudioContext || window.webkitAudioContext)();
       analyser = actx.createAnalyser();
       analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.78;
+      analyser.smoothingTimeConstant = 0.72;
       freqData = new Uint8Array(analyser.frequencyBinCount);
     }
     if (actx.state === 'suspended') actx.resume();
+  }
+
+  function resetBpmTracker() {
+    onsetTimes = [];
+    bpmLocked = false;
   }
 
   function disconnectOtherSources(keep) {
@@ -370,6 +377,7 @@
       if (sysNode) { try { sysNode.disconnect(); } catch (_) {} sysNode = null; }
     }
     if (keep !== 'file' && audioEl) audioEl.pause();
+    resetBpmTracker();
   }
 
   function setAudioButtons(id, label) {
@@ -421,12 +429,14 @@
     disconnectOtherSources('demo'); st.srcMode = 'demo'; setAudioButtons('b-demo', 'Demo');
   };
 
-  // --- STABILE BEAT-CLOCK & SONGPART-ERKENNUNG ---
-  let beatPhase = 0;         // 0.0 bis 1.0 pro Viertelnote
-  let beatCount = 0;         // Fortlaufender Beat-Zähler
-  let lastKickTime = 0;
-  let kickIntervals = [];
-  let prevBass = 0;
+  // --- ECHTZEIT AUTO-BPM TRACKER (AUTOKORRELATION / INTER-ONSET HISTOGRAMM) ---
+  let beatPhase = 0;
+  let beatCount = 0;
+  let onsetTimes = [];
+  let bpmLocked = false;
+  let lastOnsetMs = 0;
+  let fluxAvg = 0;
+  let prevSpectrum = null;
 
   let smoothBass = 0, smoothMid = 0;
   let longEnergy = 0.25, shortEnergy = 0.25;
@@ -434,8 +444,44 @@
 
   const beatBoxes = document.querySelectorAll('#beat-boxes .bbox');
 
+  function detectLiveBpm(nowMs) {
+    if (onsetTimes.length < 4) return;
+    // Berechnet paarweise Abstände zwischen allen letzten Onsets (robust gegen Synkopen & Offbeats!)
+    const candidates = {};
+    for (let i = 0; i < onsetTimes.length; i++) {
+      for (let j = i + 1; j < onsetTimes.length; j++) {
+        let dtMs = onsetTimes[j] - onsetTimes[i];
+        if (dtMs < 250 || dtMs > 2500) continue;
+        let bpm = 60000 / dtMs;
+        // Auf eingestellten BPM-Bereich falten (z. B. Halftime/Doubletime korrigieren)
+        while (bpm < st.bpmMin) bpm *= 2;
+        while (bpm > st.bpmMax) bpm /= 2;
+        const bin = Math.round(bpm);
+        // Häufigkeits-Voting mit 1-BPM-Toleranz
+        candidates[bin] = (candidates[bin] || 0) + 2;
+        candidates[bin - 1] = (candidates[bin - 1] || 0) + 1;
+        candidates[bin + 1] = (candidates[bin + 1] || 0) + 1;
+      }
+    }
+
+    let bestBpm = st.bpm, bestScore = 0;
+    for (const [bStr, score] of Object.entries(candidates)) {
+      if (score > bestScore) { bestScore = score; bestBpm = Number(bStr); }
+    }
+
+    if (bestScore >= 5) {
+      bpmLocked = true;
+      // Wenn neuer Wert nahe am aktuellen ist -> fein nachführen, bei Songwechsel -> direkt springen!
+      if (Math.abs(bestBpm - st.bpm) <= 3) {
+        st.bpm = Math.round(st.bpm * 0.65 + bestBpm * 0.35);
+      } else if (bestScore >= 9) {
+        st.bpm = bestBpm;
+      }
+    }
+  }
+
   function updateClockAndAudio(dt, nowMs) {
-    let rawBass = 0, rawMid = 0;
+    let rawBass = 0, rawMid = 0, onsetDetected = false;
 
     if (st.srcMode === 'demo' || !analyser) {
       const cycle = ((nowMs * 0.000075) % 1);
@@ -446,22 +492,63 @@
       else if (cycle < 0.75) mult = 1.25;
       else mult = 0.95;
 
-      const demoPhase = ((nowMs / 1000) * (st.bpm / 60)) % 1;
-      const kick = (cycle >= 0.12 && cycle < 0.30) ? 0.1 : Math.pow(Math.max(0, 1 - demoPhase * 3.2), 2.4);
+      const demoTargetBpm = 126;
+      const demoPhase = ((nowMs / 1000) * (demoTargetBpm / 60)) % 1;
+      const kick = (cycle >= 0.12 && cycle < 0.30) ? 0.1 : Math.pow(Math.max(0, 1 - demoPhase * 3.5), 2.5);
       rawBass = kick * mult * st.masterGain;
       rawMid  = (0.4 + Math.sin(nowMs * 0.003) * 0.25) * mult * st.masterGain;
+
+      if (kick > 0.75 && (nowMs - lastOnsetMs) > 320) {
+        onsetDetected = true;
+      }
     } else {
       analyser.getByteFrequencyData(freqData);
+      if (!prevSpectrum) prevSpectrum = new Float32Array(freqData.length);
+
       const binHz = (actx.sampleRate / 2) / freqData.length;
-      const bEnd = Math.max(2, Math.floor(130 / binHz));
+      const bEnd = Math.max(2, Math.floor(140 / binHz));
       const mEnd = Math.max(bEnd + 2, Math.floor(1500 / binHz));
 
-      let bSum = 0, mSum = 0;
-      for (let i = 1; i <= bEnd; i++) bSum += freqData[i];
-      for (let i = bEnd + 1; i <= mEnd; i++) mSum += freqData[i];
+      let bSum = 0, mSum = 0, bassFlux = 0;
+      for (let i = 1; i <= bEnd; i++) {
+        const v = freqData[i] / 255;
+        bSum += v;
+        const diff = v - prevSpectrum[i];
+        if (diff > 0) bassFlux += diff; // Spektraler Fluss im Bass/Kick-Bereich!
+        prevSpectrum[i] = v;
+      }
+      for (let i = bEnd + 1; i <= mEnd; i++) {
+        const v = freqData[i] / 255;
+        mSum += v;
+        prevSpectrum[i] = v;
+      }
 
-      rawBass = ((bSum / bEnd) / 255) * st.masterGain;
-      rawMid  = ((mSum / (mEnd - bEnd)) / 255) * st.masterGain;
+      rawBass = (bSum / bEnd) * st.masterGain;
+      rawMid  = (mSum / (mEnd - bEnd)) * st.masterGain;
+
+      // Adaptiver Onset-Detektor (erkennt Kicks bei jeder Lautstärke!)
+      fluxAvg = fluxAvg * 0.90 + bassFlux * 0.10;
+      if (rawBass > st.gate && bassFlux > fluxAvg * 1.65 && bassFlux > 0.18 && (nowMs - lastOnsetMs) > 260) {
+        onsetDetected = true;
+      }
+    }
+
+    if (onsetDetected) {
+      lastOnsetMs = nowMs;
+      onsetTimes.push(nowMs);
+      // Nur die letzten 6 Sekunden behalten, damit Tempo-Wechsel sofort erkannt werden
+      while (onsetTimes.length > 0 && (nowMs - onsetTimes[0]) > 6000) {
+        onsetTimes.shift();
+      }
+      detectLiveBpm(nowMs);
+
+      // Phase-Lock: Zieht den Takt-Impuls exakt auf den Kick-Anschlag
+      if (beatPhase > 0.70) {
+        beatPhase = 0;
+        beatCount++;
+      } else if (beatPhase < 0.30) {
+        beatPhase = 0;
+      }
     }
 
     const gatedBass = rawBass > st.gate ? Math.min(1.5, (rawBass - st.gate) / (1 - st.gate)) : 0;
@@ -470,45 +557,22 @@
     smoothBass = gatedBass > smoothBass ? gatedBass : smoothBass * 0.84;
     smoothMid  = gatedMid  > smoothMid  ? gatedMid  : smoothMid  * 0.88;
 
-    // Kick-Onset erkennen -> Synchronisiert die Beat-Clock & schätzt BPM
-    if (gatedBass > 0.35 && (gatedBass - prevBass) > 0.14 && (nowMs - lastKickTime) > 310) {
-      const interval = nowMs - lastKickTime;
-      lastKickTime = nowMs;
-
-      // Phase sanft auf den echten Beat ziehen (Phase-Lock!)
-      if (beatPhase > 0.65 || beatPhase < 0.35) {
-        beatPhase = 0;
-        beatCount++;
-      }
-
-      if (interval > 340 && interval < 750) { // 80 - 175 BPM
-        kickIntervals.push(interval);
-        if (kickIntervals.length > 8) kickIntervals.shift();
-        const avgMs = kickIntervals.reduce((a, b) => a + b, 0) / kickIntervals.length;
-        const estBpm = Math.round(60000 / avgMs);
-        st.bpm = Math.round(st.bpm * 0.8 + estBpm * 0.2);
-        document.getElementById('bpm-lbl').textContent = st.bpm + ' BPM';
-        document.getElementById('s-bpm').value = st.bpm;
-        document.getElementById('v-bpm').textContent = st.bpm;
-      }
-    }
-    prevBass = gatedBass * 0.65 + prevBass * 0.35;
-
-    // Beat-Clock läuft wie ein Uhrwerk weiter (auch wenn kurz kein Kick kommt!)
+    // Beat-Clock läuft mit den live getrackten BPM
     beatPhase += dt * (st.bpm / 60);
     if (beatPhase >= 1.0) {
       beatPhase -= 1.0;
       beatCount++;
     }
 
-    const beatInBar = beatCount % 4; // 0, 1, 2, 3 (Schlag 1, 2, 3, 4)
-    const barInPhrase = Math.floor(beatCount / 4) % 8; // Takt 1 bis 8
+    const beatInBar = beatCount % 4;
+    const barInPhrase = Math.floor(beatCount / 4) % 8;
 
     // Songpart-Erkennung
     const energy = smoothBass * 0.6 + smoothMid * 0.4;
     const prevPart = songPart;
     if (energy < 0.03) {
       songPart = 'IDLE';
+      bpmLocked = false;
     } else {
       shortEnergy = shortEnergy * 0.95 + energy * 0.05;
       longEnergy  = longEnergy  * 0.993 + energy * 0.007;
@@ -523,6 +587,11 @@
     if (dropFlashTimer > 0) dropFlashTimer--;
 
     // HUD aktualisieren
+    document.getElementById('bpm-lbl').textContent = st.bpm + ' BPM';
+    const lockLbl = document.getElementById('lock-lbl');
+    lockLbl.textContent = bpmLocked ? '● LOCKED' : '○ TRACKING';
+    lockLbl.style.color = bpmLocked ? '#3dffc8' : '#ffb703';
+
     beatBoxes.forEach((b, idx) => {
       const active = (songPart !== 'IDLE') && (idx === beatInBar);
       b.classList.toggle('on', active);
@@ -586,7 +655,6 @@
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
   }
 
-  // 16 Moving Heads (8 oben, 8 unten)
   const heads = [];
   for (let i = 0; i < 8; i++) {
     const nx = (i / 7) * 2 - 1;
@@ -594,34 +662,19 @@
     heads.push({ x: nx * 6.0, y: 0.1, z:  2.4, isFloor: true,  index: i, normX: nx, curDim: 0.25, curPan: nx * 0.35, curTilt: 0.3 });
   }
 
-  // --- KLARE, TAKT-QUANTISIERTE CHASER-MUSTER (1-2-3-4) ---
-  function getBeatPatternValue(idx, beatInBar, isFloor) {
+  function getBeatPatternValue(idx, beatInBar) {
     if (songPart === 'IDLE') return 0;
 
     const activeChase = st.chaserMode === 'auto'
       ? (songPart === 'BREAK' ? 'lr' : songPart === 'BUILD' ? 'inout' : songPart === 'DROP' ? 'alt' : 'center')
       : st.chaserMode;
 
-    // Symmetrisches Paar (0 = ganz außen, 3 = ganz innen)
     const pair = idx < 4 ? idx : 7 - idx;
 
-    if (activeChase === 'inout') {
-      // Schlag 1: Außen (0) -> Schlag 2: (1) -> Schlag 3: (2) -> Schlag 4: Innen (3)
-      return pair === beatInBar ? 1.0 : 0.0;
-    }
-    if (activeChase === 'center') {
-      // Schlag 1: Innen (3) -> Schlag 2: (2) -> Schlag 3: (1) -> Schlag 4: Außen (0)
-      return pair === (3 - beatInBar) ? 1.0 : 0.0;
-    }
-    if (activeChase === 'lr') {
-      // 2er-Blöcke wandern im 4/4-Takt von links nach rechts
-      const block = Math.floor(idx / 2); // 0, 1, 2, 3
-      return block === beatInBar ? 1.0 : 0.0;
-    }
-    if (activeChase === 'alt') {
-      // Gerade (0,2,4,6) auf 1 & 3, Ungerade (1,3,5,7) auf 2 & 4
-      return (idx % 2) === (beatInBar % 2) ? 1.0 : 0.0;
-    }
+    if (activeChase === 'inout')  return pair === beatInBar ? 1.0 : 0.0;
+    if (activeChase === 'center') return pair === (3 - beatInBar) ? 1.0 : 0.0;
+    if (activeChase === 'lr')     return Math.floor(idx / 2) === beatInBar ? 1.0 : 0.0;
+    if (activeChase === 'alt')    return (idx % 2) === (beatInBar % 2) ? 1.0 : 0.0;
     return 0.5;
   }
 
@@ -634,7 +687,7 @@
     simT += dt;
     frames++;
 
-    const { beatInBar, barInPhrase } = updateClockAndAudio(dt, now);
+    const { beatInBar } = updateClockAndAudio(dt, now);
 
     if (st.autoCam) {
       cam.yaw = Math.sin(simT * 0.14) * 0.38;
@@ -645,7 +698,6 @@
     const isBlinder = st.blinder || dropFlashTimer > 0;
     const isStrobeOn = st.manualStrobe && (frames % 3 === 0);
 
-    // Hintergrund & Bühne
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#060414';
     ctx.fillRect(0, 0, W, H);
@@ -677,7 +729,6 @@
     drawLine3D(-7.4, 0, -2.2, -7.4, 7.2, -2.2, '#4d5270', 4);
     drawLine3D( 7.4, 0, -2.2,  7.4, 7.2, -2.2, '#4d5270', 4);
 
-    // Strobe Bars
     for (let i = 0; i < 6; i++) {
       const sp = project(((i / 5) * 2 - 1) * 5.2, 6.55, -2.15);
       if (!sp) continue;
@@ -687,7 +738,6 @@
       ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, bw, bh);
     }
 
-    // Extrem ruhige Pan/Tilt-Bewegung (gekoppelt an BPM-Takt, kein Zappeln!)
     let partAmp = 0;
     if (songPart === 'IDLE')        partAmp = 0.0;
     else if (songPart === 'BREAK')  partAmp = 0.45;
@@ -695,39 +745,32 @@
     else if (songPart === 'GROOVE') partAmp = 0.90;
     else if (songPart === 'DROP')   partAmp = 1.15;
 
-    // 1 voller Bewegungszyklus dauert exakt 4 Takte (16 Beats)!
     movePhase += dt * (st.bpm / 60) * (Math.PI * 2 / 16);
 
     ctx.globalCompositeOperation = 'lighter';
-
-    // Saubere Beat-Hüllkurve (klingt weich über den Beat ab)
     const beatPulse = Math.pow(Math.max(0, 1 - beatPhase * 1.15), 1.6);
 
     for (let i = 0; i < heads.length; i++) {
       const h = heads[i];
-      const patVal = getBeatPatternValue(h.index, beatInBar, h.isFloor);
+      const patVal = getBeatPatternValue(h.index, beatInBar);
       const lampColor = h.isFloor ? st.col1 : st.col2;
 
       let targetDim = st.baseDimmer;
       if (songPart !== 'IDLE') {
         if (!h.isFloor) {
-          // Obere Traverse: spielt das saubere 1-2-3-4 Takt-Muster!
           targetDim = st.baseDimmer + patVal * beatPulse * (songPart === 'DROP' ? 0.95 : 0.78);
         } else {
-          // Boden-Heads: im BREAK dunkel, im GROOVE/DROP Gegen-Takt oder Bass-Pulse!
           if (songPart === 'BREAK') {
             targetDim = st.baseDimmer * 0.35;
           } else {
-            const floorPat = getBeatPatternValue(h.index, (beatInBar + 2) % 4, true);
+            const floorPat = getBeatPatternValue(h.index, (beatInBar + 2) % 4);
             targetDim = st.baseDimmer * 0.6 + floorPat * beatPulse * (songPart === 'DROP' ? 0.95 : 0.65);
           }
         }
       }
 
-      // Weiche Dimmer-Interpolation
       h.curDim += (Math.min(1.0, targetDim) - h.curDim) * st.fadeSpeed;
 
-      // PAN & TILT: Ruhige, synchronisierte 4-Takt-Choreografie
       let targetPan = h.normX * st.panRange * 0.45;
       let targetTilt = st.tiltBase;
 
@@ -804,22 +847,16 @@
   requestAnimationFrame(render);
 
   // --- UI BINDINGS ---
-  // Tap Tempo Button
-  let taps = [];
-  document.getElementById('btn-tap').onclick = () => {
-    const now = performance.now();
-    if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
-    taps.push(now);
-    if (taps.length > 4) taps.shift();
-    beatPhase = 0; // Setzt die "1" sofort auf deinen Tap!
+  document.getElementById('btn-sync1').onclick = () => {
+    beatPhase = 0;
     beatCount = 0;
-    if (taps.length >= 2) {
-      const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-      st.bpm = Math.round(Math.min(180, Math.max(70, 60000 / avg)));
-      document.getElementById('bpm-lbl').textContent = st.bpm + ' BPM';
-      document.getElementById('s-bpm').value = st.bpm;
-      document.getElementById('v-bpm').textContent = st.bpm;
-    }
+  };
+
+  document.getElementById('bpm-range').onchange = e => {
+    const [mn, mx] = e.target.value.split('-').map(Number);
+    st.bpmMin = mn;
+    st.bpmMax = mx;
+    detectLiveBpm(performance.now());
   };
 
   const palSel = document.getElementById('pal-sel');
@@ -856,13 +893,9 @@
     };
   });
 
-  const bind = (id, key, vid, isInt = false) => {
+  const bind = (id, key, vid) => {
     const el = document.getElementById(id), vl = document.getElementById(vid);
-    el.oninput = () => {
-      st[key] = parseFloat(el.value);
-      vl.textContent = isInt ? Math.round(st[key]) : st[key].toFixed(2).replace(/\.00$/, '.0');
-      if (key === 'bpm') document.getElementById('bpm-lbl').textContent = st.bpm + ' BPM';
-    };
+    el.oninput = () => { st[key] = parseFloat(el.value); vl.textContent = st[key].toFixed(2).replace(/\.00$/, '.0'); };
   };
   bind('s-base', 'baseDimmer', 'v-base');
   bind('s-fade', 'fadeSpeed', 'v-fade');
@@ -870,7 +903,6 @@
   bind('s-gain', 'masterGain', 'v-gain');
   bind('s-pan',  'panRange', 'v-pan');
   bind('s-tilt', 'tiltBase', 'v-tilt');
-  bind('s-bpm',  'bpm', 'v-bpm', true);
   bind('s-beam', 'beamWidth', 'v-beam');
   bind('s-fog',  'fogOpacity', 'v-fog');
 
