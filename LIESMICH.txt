@@ -1,0 +1,9 @@
+=== INSTALLATION IN DEIN GITHUB REPO ===
+
+1. Lade die Datei 'stage3d.html' in dein GitHub-Repository (direkt neben deine bestehende 'index.html').
+2. Ersetze deine 'sw.js' mit der beiliegenden 'sw.js' (dadurch wird stage3d.html im Cache 'mesh-v5' registriert).
+3. Optional: Füge in deiner bestehenden 'index.html' bei deinen Modus-Buttons diesen Button hinzu, um direkt zur 3D-Bühne zu wechseln:
+
+   <button onclick="location.href='stage3d.html'">3D Bühne</button>
+
+Deine bestehende 'index.html', 'manifest.json' und die Icons bleiben komplett unverändert erhalten!

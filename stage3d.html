@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mesh 3D Stage – Pixelmapping & Moving Heads</title>
+<style>
+  :root {
+    --bg: #05030f;
+    --panel: rgba(14, 11, 28, 0.86);
+    --border: rgba(255, 255, 255, 0.14);
+    --text: #f2f1fa;
+    --muted: #9390b0;
+    --accent: #3dffc8;
+    --accent2: #ff2bd0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+  #three-wrap { position: fixed; inset: 0; z-index: 1; }
+
+  #pixelmap-box {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 15;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+    backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  #pixelmap-box span {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  #src-canvas {
+    width: 144px;
+    height: 81px;
+    border-radius: 6px;
+    background: #000;
+    display: block;
+  }
+
+  #top-controls {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 15;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #desk {
+    position: fixed;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 10;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 12px;
+    backdrop-filter: blur(14px);
+    display: grid;
+    grid-template-columns: 1.1fr 1.2fr 1.2fr 1.1fr;
+    gap: 10px;
+    max-height: 44vh;
+    overflow-y: auto;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  #desk.hidden { transform: translateY(120%); opacity: 0; pointer-events: none; }
+
+  .sec {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sec-head {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1.1px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  button {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: var(--text);
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: 0.12s;
+  }
+  button:hover { background: rgba(255,255,255,0.16); }
+  button.active { background: var(--accent); color: #05030f; font-weight: 700; border-color: var(--accent); }
+  button.fx-on { background: var(--accent2); color: #fff; border-color: var(--accent2); box-shadow: 0 0 10px rgba(255,43,208,0.5); }
+  button.blinder:active, button.blinder.pressed { background: #fff; color: #000; box-shadow: 0 0 25px #fff; }
+
+  .slider-row {
+    display: grid;
+    grid-template-columns: 62px 1fr 30px;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: rgba(255,255,255,0.16);
+    border-radius: 3px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  .val { font-size: 10px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  input[type="color"] {
+    -webkit-appearance: none;
+    border: none;
+    width: 26px;
+    height: 22px;
+    background: none;
+    cursor: pointer;
+  }
+  input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; }
+
+  @media (max-width: 900px) { #desk { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 540px) { #desk { grid-template-columns: 1fr; } #src-canvas { width: 112px; height: 63px; } }
+</style>
+</head>
+<body>
+
+<div id="three-wrap"></div>
+
+<div id="pixelmap-box">
+  <span>Pixelmap Input <b id="map-mode-lbl">Plasma</b></span>
+  <canvas id="src-canvas" width="160" height="90"></canvas>
+</div>
+
+<div id="top-controls">
+  <button id="btn-cam-auto" class="fx-on">Auto-Kamera</button>
+  <button id="btn-cam-reset">Kamera Reset</button>
+  <button id="btn-ui">Pult [H]</button>
+  <button onclick="location.href='index.html'">← 2D Pult</button>
+</div>
+
+<div id="desk">
+  <!-- 1. AUDIO & PIXELMAP-QUELLE -->
+  <div class="sec">
+    <div class="sec-head"><span>Audio & Pixelmap-Quelle</span><span id="audio-stat">Demo</span></div>
+    <div class="row">
+      <button id="b-mic">Mikrofon</button>
+      <button id="b-file">Datei</button>
+      <button id="b-demo" class="active">Demo</button>
+      <input type="file" id="f-in" accept="audio/*" hidden>
+    </div>
+    <div class="sec-head" style="margin-top:2px;"><span>Pixelmap Generator</span></div>
+    <div class="row" id="gen-btns">
+      <button data-gen="0" class="active">Plasma</button>
+      <button data-gen="1">Wellen</button>
+      <button data-gen="2">Scanner</button>
+      <button data-gen="3">Matrix</button>
+      <button data-gen="4">Tunnel</button>
+    </div>
+    <div class="row" style="margin-top:2px;">
+      <input type="color" id="c1" value="#3a1cff">
+      <input type="color" id="c2" value="#ff2bd0">
+      <input type="color" id="c3" value="#3dffc8">
+      <button id="b-rand-col">🎲 Farben</button>
+    </div>
+  </div>
+
+  <!-- 2. FREQUENZ-EINFLUSS -->
+  <div class="sec">
+    <div class="sec-head"><span>Frequenz-Mapping</span></div>
+    <div class="slider-row"><span>Bass (Beam)</span><input type="range" id="s-bass" min="0" max="2.5" step="0.05" value="1.2"><span class="val" id="v-bass">1.2</span></div>
+    <div class="slider-row"><span>Mitten (Pan)</span><input type="range" id="s-mid" min="0" max="2.5" step="0.05" value="1.0"><span class="val" id="v-mid">1.0</span></div>
+    <div class="slider-row"><span>Höhen (Tilt)</span><input type="range" id="s-high" min="0" max="2.5" step="0.05" value="1.1"><span class="val" id="v-high">1.1</span></div>
+    <div class="slider-row"><span>Helligkeit</span><input type="range" id="s-dim" min="0.2" max="2.0" step="0.05" value="1.1"><span class="val" id="v-dim">1.1</span></div>
+  </div>
+
+  <!-- 3. MOVING HEADS: PAN & TILT MOVES -->
+  <div class="sec">
+    <div class="sec-head"><span>Moving Heads: Pan / Tilt Moves</span></div>
+    <div class="row" id="move-btns">
+      <button data-mv="auto" class="active">Auto-Show</button>
+      <button data-mv="fan">Fächer</button>
+      <button data-mv="wave">Welle</button>
+      <button data-mv="cross">Kreuz</button>
+      <button data-mv="circle">Kreis</button>
+      <button data-mv="flyout">Flyout</button>
+    </div>
+    <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.6" step="0.05" value="0.9"><span class="val" id="v-pan">0.9</span></div>
+    <div class="slider-row"><span>Tilt-Winkel</span><input type="range" id="s-tilt" min="-0.8" max="1.2" step="0.05" value="0.35"><span class="val" id="v-tilt">0.35</span></div>
+    <div class="slider-row"><span>Move-Tempo</span><input type="range" id="s-mspd" min="0.1" max="3.0" step="0.05" value="1.0"><span class="val" id="v-mspd">1.0</span></div>
+  </div>
+
+  <!-- 4. BÜHNE & LIVE-FX -->
+  <div class="sec">
+    <div class="sec-head"><span>Bühne & Live-FX</span></div>
+    <div class="row">
+      <button id="b-blinder" class="blinder">Blinder [Space]</button>
+      <button id="b-strobe">Strobe [S]</button>
+      <button id="b-blackout">Blackout [B]</button>
+      <button id="b-wall" class="fx-on">LED-Wall</button>
+      <button id="b-floor" class="fx-on">Floor-Heads</button>
+    </div>
+    <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.4" max="2.2" step="0.05" value="1.0"><span class="val" id="v-beam">1.0</span></div>
+    <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.1" max="1.0" step="0.05" value="0.45"><span class="val" id="v-fog">0.45</span></div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const st = {
+  gen: 0,
+  c1: '#3a1cff',
+  c2: '#ff2bd0',
+  c3: '#3dffc8',
+  bassGain: 1.2,
+  midGain: 1.0,
+  highGain: 1.1,
+  dimmer: 1.1,
+  move: 'auto',
+  panRange: 0.9,
+  tiltBase: 0.35,
+  moveSpeed: 1.0,
+  beamWidth: 1.0,
+  fogOpacity: 0.45,
+  blinder: false,
+  strobe: false,
+  blackout: false,
+  showWall: true,
+  showFloor: true,
+  autoCam: true,
+  srcMode: 'demo'
+};
+
+const srcCanvas = document.getElementById('src-canvas');
+const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+const SW = srcCanvas.width, SH = srcCanvas.height;
+
+function hexToRgb(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function mixHex(a, b, f) {
+  const ca = hexToRgb(a), cb = hexToRgb(b);
+  return `rgb(${Math.round(ca[0]+(cb[0]-ca[0])*f)},${Math.round(ca[1]+(cb[1]-ca[1])*f)},${Math.round(ca[2]+(cb[2]-ca[2])*f)})`;
+}
+
+let actx, analyser, freqData, micStream, audioEl;
+function initAudio() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = actx.createAnalyser();
+    analyser.fftSize = 256;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+  }
+  if (actx.state === 'suspended') actx.resume();
+}
+
+document.getElementById('b-mic').onclick = async () => {
+  try {
+    initAudio();
+    if (audioEl) audioEl.pause();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    actx.createMediaStreamSource(micStream).connect(analyser);
+    st.srcMode = 'mic';
+    setSrcBtn('b-mic', 'Mikrofon');
+  } catch (e) { alert('Mikrofon nicht verfügbar'); }
+};
+document.getElementById('b-file').onclick = () => document.getElementById('f-in').click();
+document.getElementById('f-in').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  initAudio();
+  if (!audioEl) {
+    audioEl = new Audio();
+    const src = actx.createMediaElementSource(audioEl);
+    src.connect(analyser);
+    analyser.connect(actx.destination);
+  }
+  audioEl.src = URL.createObjectURL(file);
+  audioEl.play();
+  st.srcMode = 'file';
+  setSrcBtn('b-file', file.name.slice(0, 14));
+};
+document.getElementById('b-demo').onclick = () => {
+  if (audioEl) audioEl.pause();
+  st.srcMode = 'demo';
+  setSrcBtn('b-demo', 'Demo');
+};
+function setSrcBtn(id, lbl) {
+  ['b-mic','b-file','b-demo'].forEach(k => document.getElementById(k).classList.toggle('active', k === id));
+  document.getElementById('audio-stat').textContent = lbl;
+}
+
+let bass = 0, mid = 0, high = 0;
+function updateAudio(t) {
+  let rb = 0, rm = 0, rh = 0;
+  if (st.srcMode === 'demo' || !analyser) {
+    const p = (t * 2.1) % 1;
+    rb = Math.pow(Math.max(0, 1 - p * 3.2), 2.3);
+    rm = (Math.sin(t * 3.4) * 0.5 + 0.5) * 0.75;
+    rh = Math.pow(Math.max(0, 1 - ((t * 4.2) % 1) * 5), 2) * 0.85;
+  } else {
+    analyser.getByteFrequencyData(freqData);
+    for (let i = 1; i <= 5; i++) rb += freqData[i]; rb = (rb / 5) / 255;
+    for (let i = 6; i <= 32; i++) rm += freqData[i]; rm = (rm / 27) / 255;
+    for (let i = 33; i <= 90; i++) rh += freqData[i]; rh = (rh / 58) / 255;
+  }
+  bass = Math.min(2.0, rb * st.bassGain);
+  mid  = Math.min(2.0, rm * st.midGain);
+  high = Math.min(2.0, rh * st.highGain);
+}
+
+function drawPixelSource(t) {
+  sctx.fillStyle = 'rgba(0,0,0,0.28)';
+  sctx.fillRect(0, 0, SW, SH);
+
+  if (st.gen === 0) {
+    for (let x = 0; x < SW; x += 4) {
+      const nx = x / SW;
+      const v = Math.sin(nx * 6 + t * 2.5 + mid * 2) * 0.5 + 0.5;
+      sctx.fillStyle = v < 0.5 ? mixHex(st.c1, st.c2, v * 2) : mixHex(st.c2, st.c3, (v - 0.5) * 2);
+      const h = SH * (0.35 + bass * 0.55);
+      sctx.fillRect(x, (SH - h) / 2, 4, h);
+    }
+  } else if (st.gen === 1) {
+    sctx.lineWidth = 4 + bass * 6;
+    for (let l = 0; l < 3; l++) {
+      sctx.strokeStyle = l === 0 ? st.c1 : l === 1 ? st.c2 : st.c3;
+      sctx.beginPath();
+      for (let x = 0; x <= SW; x += 5) {
+        const y = SH / 2 + Math.sin(x * 0.06 + t * 4 + l * 2) * (15 + bass * 25);
+        x === 0 ? sctx.moveTo(x, y) : sctx.lineTo(x, y);
+      }
+      sctx.stroke();
+    }
+  } else if (st.gen === 2) {
+    const pos = ((Math.sin(t * 2.6) * 0.5 + 0.5)) * (SW - 24);
+    sctx.fillStyle = st.c1;
+    sctx.fillRect(pos, 0, 24, SH);
+    sctx.fillStyle = st.c3;
+    sctx.fillRect(SW - pos - 16, 0, 16, SH);
+  } else if (st.gen === 3) {
+    for (let i = 0; i < 18; i++) {
+      const x = ((i * 37 + Math.floor(t * 12) * 13) % SW);
+      const y = ((i * 23 + Math.floor(t * 8) * 17) % SH);
+      sctx.fillStyle = i % 3 === 0 ? st.c1 : i % 3 === 1 ? st.c2 : st.c3;
+      sctx.fillRect(x, y, 16, 12);
+    }
+  } else {
+    for (let r = 1; r <= 5; r++) {
+      const rad = ((r * 16 + t * 40) % 85);
+      sctx.strokeStyle = r % 2 === 0 ? st.c1 : st.c2;
+      sctx.lineWidth = 3 + high * 4;
+      sctx.beginPath();
+      sctx.arc(SW / 2, SH / 2, rad, 0, Math.PI * 2);
+      sctx.stroke();
+    }
+  }
+}
+
+const wrap = document.getElementById('three-wrap');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05030f);
+scene.fog = new THREE.FogExp2(0x05030f, 0.032);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
+const defaultCamPos = new THREE.Vector3(0, 4.8, 15.5);
+camera.position.copy(defaultCamPos);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+wrap.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 3.2, 0);
+controls.maxPolarAngle = Math.PI * 0.49;
+
+const stageFloor = new THREE.Mesh(
+  new THREE.BoxGeometry(18, 0.4, 10),
+  new THREE.MeshStandardMaterial({ color: 0x0d0b1a, roughness: 0.35, metalness: 0.6 })
+);
+stageFloor.position.set(0, -0.2, 0);
+scene.add(stageFloor);
+
+const grid = new THREE.GridHelper(36, 36, 0x26204a, 0x120f26);
+grid.position.y = -0.39;
+scene.add(grid);
+
+scene.add(new THREE.AmbientLight(0x2a2450, 1.4));
+const backRim = new THREE.DirectionalLight(0x6c5ce7, 1.2);
+backRim.position.set(0, 10, -10);
+scene.add(backRim);
+
+const trussMat = new THREE.MeshStandardMaterial({ color: 0x44485c, metalness: 0.8, roughness: 0.3 });
+const topTruss = new THREE.Mesh(new THREE.BoxGeometry(15, 0.32, 0.32), trussMat);
+topTruss.position.set(0, 7.2, -1.5);
+scene.add(topTruss);
+
+[-7.3, 7.3].forEach(x => {
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(0.32, 7.4, 0.32), trussMat);
+  tower.position.set(x, 3.6, -1.5);
+  scene.add(tower);
+});
+
+const wallGroup = new THREE.Group();
+scene.add(wallGroup);
+const wallCols = 12, wallRows = 5;
+const wallPanels = [];
+const panelGeo = new THREE.BoxGeometry(0.92, 0.72, 0.12);
+
+for (let r = 0; r < wallRows; r++) {
+  for (let c = 0; c < wallCols; c++) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0x111122 });
+    const mesh = new THREE.Mesh(panelGeo, mat);
+    const x = (c - (wallCols - 1) / 2) * 1.05;
+    const y = 1.6 + (wallRows - 1 - r) * 0.84;
+    mesh.position.set(x, y, -3.8);
+    wallGroup.add(mesh);
+    wallPanels.push({
+      mesh,
+      mat,
+      u: (c + 0.5) / wallCols,
+      v: (r + 0.5) / wallRows
+    });
+  }
+}
+
+const movingHeads = [];
+
+function createMovingHead(x, y, z, isFloor, normX) {
+  const root = new THREE.Group();
+  root.position.set(x, y, z);
+  scene.add(root);
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.18, 0.45),
+    new THREE.MeshStandardMaterial({ color: 0x1b1b26, metalness: 0.7, roughness: 0.3 })
+  );
+  root.add(base);
+
+  const panGroup = new THREE.Group();
+  panGroup.position.y = isFloor ? 0.15 : -0.15;
+  root.add(panGroup);
+
+  const yoke = new THREE.Mesh(
+    new THREE.BoxGeometry(0.52, 0.32, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0x262636 })
+  );
+  panGroup.add(yoke);
+
+  const tiltGroup = new THREE.Group();
+  panGroup.add(tiltGroup);
+
+  const headMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.2, 0.42, 16),
+    new THREE.MeshStandardMaterial({ color: 0x14141e, metalness: 0.8, roughness: 0.2 })
+  );
+  tiltGroup.add(headMesh);
+
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0x3dffc8 });
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.15, 16), lensMat);
+  lens.position.y = isFloor ? 0.215 : -0.215;
+  lens.rotation.x = isFloor ? -Math.PI / 2 : Math.PI / 2;
+  tiltGroup.add(lens);
+
+  const beamLen = 13.5;
+  const beamGeo = new THREE.ConeGeometry(1.15, beamLen, 24, 1, true);
+  beamGeo.translate(0, -beamLen / 2, 0);
+  if (isFloor) beamGeo.rotateX(Math.PI);
+
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0x3dffc8,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+  beamMesh.position.y = isFloor ? 0.2 : -0.2;
+  tiltGroup.add(beamMesh);
+
+  movingHeads.push({
+    root, panGroup, tiltGroup, lensMat, beamMat, beamMesh,
+    isFloor, normX,
+    u: (normX + 1) * 0.5,
+    v: isFloor ? 0.82 : 0.22
+  });
+}
+
+for (let i = 0; i < 8; i++) {
+  const nx = (i / 7) * 2 - 1;
+  createMovingHead(nx * 6.4, 6.95, -1.5, false, nx);
+}
+for (let i = 0; i < 6; i++) {
+  const nx = (i / 5) * 2 - 1;
+  createMovingHead(nx * 5.8, 0.08, 2.6, true, nx);
+}
+
+const tmpCol = new THREE.Color();
+
+function applyPixelMapping(t, frameCount) {
+  const imgData = sctx.getImageData(0, 0, SW, SH).data;
+
+  const sampleColor = (u, v) => {
+    const px = Math.min(SW - 1, Math.max(0, Math.floor(u * SW)));
+    const py = Math.min(SH - 1, Math.max(0, Math.floor(v * SH)));
+    const idx = (py * SW + px) * 4;
+    tmpCol.setRGB(imgData[idx] / 255, imgData[idx + 1] / 255, imgData[idx + 2] / 255);
+    return tmpCol;
+  };
+
+  const strobeOff = st.strobe && (frameCount % 4 < 2);
+
+  wallGroup.visible = st.showWall;
+  if (st.showWall) {
+    for (let i = 0; i < wallPanels.length; i++) {
+      const p = wallPanels[i];
+      if (st.blackout || strobeOff) {
+        p.mat.color.setHex(0x05050a);
+      } else if (st.blinder) {
+        p.mat.color.setHex(0xffffff);
+      } else {
+        const c = sampleColor(p.u, p.v);
+        p.mat.color.copy(c).multiplyScalar(0.6 + bass * 0.8 * st.dimmer);
+      }
+    }
+  }
+
+  const mt = t * st.moveSpeed;
+  for (let i = 0; i < movingHeads.length; i++) {
+    const mh = movingHeads[i];
+    mh.root.visible = !mh.isFloor || st.showFloor;
+    if (!mh.root.visible) continue;
+
+    if (st.blackout || strobeOff) {
+      mh.beamMat.opacity = 0;
+      mh.lensMat.color.setHex(0x111111);
+    } else if (st.blinder) {
+      mh.lensMat.color.setHex(0xffffff);
+      mh.beamMat.color.setHex(0xffffff);
+      mh.beamMat.opacity = 0.9;
+    } else {
+      const c = sampleColor(mh.u, mh.v);
+      mh.lensMat.color.copy(c);
+      mh.beamMat.color.copy(c);
+      const lum = Math.max(c.r, c.g, c.b);
+      mh.beamMat.opacity = Math.min(0.95, (0.18 + lum * 0.55 + bass * 0.35) * st.fogOpacity * st.dimmer * 1.6);
+    }
+
+    const bw = st.beamWidth * (0.75 + bass * 0.55);
+    mh.beamMesh.scale.set(bw, 1, bw);
+
+    let pan = 0, tilt = st.tiltBase;
+    const phase = mh.normX * Math.PI;
+
+    if (st.move === 'auto') {
+      pan  = Math.sin(mt * 1.1 + phase * 0.6) * st.panRange * (0.6 + mid * 0.5);
+      tilt = st.tiltBase + Math.cos(mt * 1.6 + i * 0.5) * (0.35 + high * 0.35);
+    } else if (st.move === 'fan') {
+      pan  = mh.normX * st.panRange * (0.7 + Math.sin(mt * 1.5) * 0.4);
+      tilt = st.tiltBase + Math.sin(mt * 2.0) * 0.25;
+    } else if (st.move === 'wave') {
+      pan  = Math.sin(mt * 1.8 + phase) * st.panRange * 0.7;
+      tilt = st.tiltBase + Math.sin(mt * 2.4 + phase * 1.5) * 0.55;
+    } else if (st.move === 'cross') {
+      pan  = -mh.normX * st.panRange * (0.85 + Math.sin(mt * 2.2) * 0.3);
+      tilt = st.tiltBase + Math.cos(mt * 1.5) * 0.3;
+    } else if (st.move === 'circle') {
+      pan  = Math.sin(mt * 2.0 + i * 0.4) * st.panRange * 0.8;
+      tilt = st.tiltBase + Math.cos(mt * 2.0 + i * 0.4) * 0.45;
+    } else if (st.move === 'flyout') {
+      const sweep = (mt * 1.4 + i * 0.12) % 1;
+      pan  = mh.normX * 0.4;
+      tilt = -0.3 + sweep * 1.3;
+    }
+
+    mh.panGroup.rotation.y = pan;
+    mh.tiltGroup.rotation.x = mh.isFloor ? -tilt : tilt;
+  }
+}
+
+let simT = 0, lastT = performance.now(), frames = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  simT += dt;
+  frames++;
+
+  updateAudio(simT);
+  drawPixelSource(simT);
+  applyPixelMapping(simT, frames);
+
+  if (st.autoCam) {
+    camera.position.x = Math.sin(simT * 0.28) * 6.5;
+    camera.position.y = 4.2 + Math.sin(simT * 0.41) * 1.4;
+    camera.position.z = 14.5 + Math.cos(simT * 0.22) * 2.5;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const genNames = ['Plasma', 'Wellen', 'Scanner', 'Matrix', 'Tunnel'];
+document.querySelectorAll('#gen-btns button').forEach(b => {
+  b.onclick = () => {
+    st.gen = Number(b.dataset.gen);
+    document.getElementById('map-mode-lbl').textContent = genNames[st.gen];
+    document.querySelectorAll('#gen-btns button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+  };
+});
+
+document.querySelectorAll('#move-btns button').forEach(b => {
+  b.onclick = () => {
+    st.move = b.dataset.mv;
+    document.querySelectorAll('#move-btns button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+  };
+});
+
+const bind = (id, key, vid) => {
+  const el = document.getElementById(id), vl = document.getElementById(vid);
+  el.oninput = () => { st[key] = parseFloat(el.value); vl.textContent = st[key].toFixed(2).replace(/\.00$/, '.0'); };
+};
+bind('s-bass', 'bassGain', 'v-bass');
+bind('s-mid', 'midGain', 'v-mid');
+bind('s-high', 'highGain', 'v-high');
+bind('s-dim', 'dimmer', 'v-dim');
+bind('s-pan', 'panRange', 'v-pan');
+bind('s-tilt', 'tiltBase', 'v-tilt');
+bind('s-mspd', 'moveSpeed', 'v-mspd');
+bind('s-beam', 'beamWidth', 'v-beam');
+bind('s-fog', 'fogOpacity', 'v-fog');
+
+['c1','c2','c3'].forEach((id, i) => {
+  document.getElementById(id).oninput = e => { st['c'+(i+1)] = e.target.value; };
+});
+document.getElementById('b-rand-col').onclick = () => {
+  const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
+  st.c1 = rh(); st.c2 = rh(); st.c3 = rh();
+  document.getElementById('c1').value = st.c1;
+  document.getElementById('c2').value = st.c2;
+  document.getElementById('c3').value = st.c3;
+};
+
+const bl = document.getElementById('b-blinder');
+bl.onmousedown = () => st.blinder = true;
+bl.onmouseup = bl.onmouseleave = () => st.blinder = false;
+bl.ontouchstart = e => { e.preventDefault(); st.blinder = true; };
+bl.ontouchend = () => st.blinder = false;
+
+const tog = (id, key) => {
+  const b = document.getElementById(id);
+  b.onclick = () => { st[key] = !st[key]; b.classList.toggle('fx-on', st[key]); };
+};
+tog('b-strobe', 'strobe');
+tog('b-blackout', 'blackout');
+tog('b-wall', 'showWall');
+tog('b-floor', 'showFloor');
+tog('btn-cam-auto', 'autoCam');
+
+document.getElementById('btn-cam-reset').onclick = () => {
+  st.autoCam = false;
+  document.getElementById('btn-cam-auto').classList.remove('fx-on');
+  camera.position.copy(defaultCamPos);
+  controls.target.set(0, 3.2, 0);
+};
+
+document.getElementById('btn-ui').onclick = () => document.getElementById('desk').classList.toggle('hidden');
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); st.blinder = true; bl.classList.add('pressed'); }
+  if (e.key.toLowerCase() === 'h') document.getElementById('btn-ui').click();
+  if (e.key.toLowerCase() === 's') document.getElementById('b-strobe').click();
+  if (e.key.toLowerCase() === 'b') document.getElementById('b-blackout').click();
+});
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space') { st.blinder = false; bl.classList.remove('pressed'); }
+});
+</script>
+</body>
+</html>
