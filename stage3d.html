@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.4.2 – 100% Sichtbare 3D-Engine</title>
+<title>Mesh 3D Lichtpult v0.5.0 – 2D-Muster + Songpart-Regie</title>
 <style>
   :root {
     --bg: #05030f;
@@ -33,6 +33,7 @@
     touch-action: none;
   }
 
+  /* HUD oben links: Live-Pixelmap + Songpart + Note */
   #hud-box {
     position: fixed;
     top: 12px;
@@ -41,68 +42,80 @@
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 8px 12px;
+    padding: 8px 10px;
     backdrop-filter: blur(10px);
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    min-width: 225px;
+    gap: 5px;
+    width: 210px;
   }
   .hud-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
     font-size: 10px;
-    letter-spacing: 0.7px;
+    letter-spacing: 0.6px;
     color: var(--muted);
   }
   .badge {
     font-weight: 800;
-    font-size: 11px;
-    padding: 2px 7px;
+    font-size: 10px;
+    padding: 2px 6px;
     border-radius: 4px;
     background: rgba(61, 255, 200, 0.16);
     color: var(--accent);
   }
-  #pitch-track {
-    position: relative;
-    height: 8px;
-    background: rgba(255,255,255,0.08);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-  #pitch-dot {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 18%;
-    left: 40%;
-    background: var(--accent);
-    border-radius: 4px;
-    transition: left 0.12s ease-out, opacity 0.2s;
-  }
-  .chase-dots {
-    display: flex;
-    gap: 4px;
-    justify-content: space-between;
-  }
-  .cdot {
-    flex: 1;
-    height: 5px;
-    border-radius: 2px;
-    background: rgba(255,255,255,0.1);
-    transition: background 0.12s;
+  #map-canvas {
+    width: 100%;
+    height: 54px;
+    border-radius: 6px;
+    background: #000;
+    border: 1px solid rgba(255,255,255,0.1);
+    display: block;
   }
 
   #top-controls {
     position: fixed;
     top: 12px;
     right: 12px;
-    z-index: 20;
+    z-index: 25;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
   }
+
+  /* Großes 2D-Pult Fenster (optional einblendbar) */
+  #pult2d-drawer {
+    position: fixed;
+    top: 50px;
+    left: 12px;
+    width: min(920px, calc(100vw - 24px));
+    height: min(620px, calc(100vh - 68px));
+    z-index: 20;
+    background: #05030f;
+    border: 1.5px solid var(--accent);
+    border-radius: 12px;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.85);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    resize: both;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  #pult2d-drawer.closed { opacity: 0; pointer-events: none; transform: scale(0.96); }
+  #pult2d-bar {
+    background: rgba(24, 19, 46, 0.98);
+    padding: 6px 10px;
+    font-size: 11px;
+    color: var(--accent);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+  }
+  #iframe-wrap { position: relative; width: 100%; flex: 1; overflow: hidden; }
+  #pult2d-frame { width: 100%; height: 100%; border: none; transform-origin: 0 0; }
 
   #desk {
     position: fixed;
@@ -116,7 +129,7 @@
     padding: 10px 12px;
     backdrop-filter: blur(14px);
     display: grid;
-    grid-template-columns: 1.15fr 1.3fr 1.25fr 1.1fr;
+    grid-template-columns: 1.2fr 1.25fr 1.2fr 1.1fr;
     gap: 10px;
     max-height: 46vh;
     overflow-y: auto;
@@ -210,42 +223,66 @@
 
 <canvas id="stage-canvas"></canvas>
 
+<!-- HUD: 2D-MUSTER-VORSCHAU + SONGPART + NOTE -->
 <div id="hud-box">
   <div class="hud-row">
-    <span>v0.4.2 · REGIE:</span>
+    <span>v0.5.0 · <b id="src-lbl" style="color:var(--accent)">2D-Muster</b></span>
     <span class="badge" id="part-badge">GROOVE</span>
   </div>
+  <canvas id="map-canvas" width="96" height="48"></canvas>
   <div class="hud-row">
-    <span>MELODIE-TON:</span>
-    <b id="note-lbl" style="color:var(--text);font-size:11px;">--</b>
-  </div>
-  <div id="pitch-track"><div id="pitch-dot"></div></div>
-  <div class="chase-dots" id="chase-dots">
-    <div class="cdot"></div><div class="cdot"></div><div class="cdot"></div><div class="cdot"></div>
-    <div class="cdot"></div><div class="cdot"></div><div class="cdot"></div><div class="cdot"></div>
+    <span>Note: <b id="note-lbl" style="color:var(--text)">--</b></span>
+    <span id="audio-stat">Demo</span>
   </div>
 </div>
 
 <div id="top-controls">
+  <button id="btn-open-2d">2D-Pult öffnen</button>
   <button id="btn-cam-auto" class="fx-on">Auto-Kamera</button>
-  <button id="btn-cam-reset">Kamera Reset</button>
+  <button id="btn-cam-reset">Reset</button>
   <button id="btn-ui">Pult [H]</button>
-  <button onclick="location.href='index.html'">← 2D Mesh</button>
+</div>
+
+<!-- OPTIONALES 2D-PULT FENSTER (WENN MAN SEINE 18 MODI NUTZEN WILL) -->
+<div id="pult2d-drawer" class="closed">
+  <div id="pult2d-bar">
+    <span><b>2D-MESH MASTER:</b> Wähle hier deine 18 Modi & Audio-Quelle</span>
+    <div class="row">
+      <button data-zoom="1.0" class="zoom-btn active" style="padding:2px 6px;font-size:10px;">100%</button>
+      <button data-zoom="0.8" class="zoom-btn" style="padding:2px 6px;font-size:10px;">80%</button>
+      <button id="btn-close-2d" style="padding:2px 8px;font-size:10px;background:var(--accent);color:#05030f;font-weight:700;">Fertig ✕</button>
+    </div>
+  </div>
+  <div id="iframe-wrap">
+    <iframe id="pult2d-frame" data-src="index.html" allow="microphone; display-capture"></iframe>
+  </div>
 </div>
 
 <div id="desk">
-  <!-- 1. AUDIO-INPUT & 2 FARBEN -->
+  <!-- 1. AUDIO-INPUT & 2D-MUSTER-QUELLE -->
   <div class="sec">
-    <div class="sec-head"><span>Audio-Input</span><span id="audio-stat">Demo</span></div>
+    <div class="sec-head"><span>Audio-Input (Direkt)</span></div>
     <div class="row">
       <button id="b-mic">Mikrofon</button>
       <button id="b-file">Datei</button>
-      <button id="b-sys" title="Desktop Systemton">Systemton</button>
+      <button id="b-sys">Systemton</button>
       <button id="b-demo" class="active">Demo</button>
       <input type="file" id="f-in" accept="audio/*" hidden>
     </div>
 
-    <div class="sec-head" style="margin-top:2px;"><span>2-Farben-Look (+ Weiß Strobe)</span></div>
+    <div class="sec-head" style="margin-top:2px;"><span>2D-Muster Generator (für Scheinwerfer)</span></div>
+    <div class="row" id="pat-btns">
+      <button data-pat="auto" class="active">Auto-Muster</button>
+      <button data-pat="mesh">Mesh-Welle</button>
+      <button data-pat="tunnel">Tunnel</button>
+      <button data-pat="laser">Laser-Fächer</button>
+      <button data-pat="2d">Live 2D-Pult</button>
+    </div>
+  </div>
+
+  <!-- 2. 2-FARBEN & DIMMER-REGIE -->
+  <div class="sec">
+    <div class="sec-head"><span>2-Farben-Look (+ Weiß Strobe)</span></div>
     <div class="row">
       <select id="pal-sel">
         <option value="custom">Eigene 2 Farben</option>
@@ -254,30 +291,18 @@
         <option value="2">Rot / Kaltweiß</option>
         <option value="3">UV / Türkis</option>
         <option value="4">Grün / Gold</option>
-        <option value="5">Blau / Orange</option>
       </select>
-      <input type="color" id="c1" value="#ff2bd0" title="Farbe 1 (Fläche / Bass)">
-      <input type="color" id="c2" value="#3dffc8" title="Farbe 2 (Melodie / Spot)">
-      <button id="b-swap-col" title="Farben tauschen">⇄</button>
-      <button id="b-rand-col" title="Zufällige 2 Farben">🎲</button>
+      <input type="color" id="c1" value="#ff2bd0" title="Farbe 1 (Boden / Fläche)">
+      <input type="color" id="c2" value="#3dffc8" title="Farbe 2 (Traverse / Muster)">
+      <button id="b-swap-col">⇄</button>
+      <button id="b-rand-col">🎲</button>
     </div>
-  </div>
-
-  <!-- 2. CHASER & MELODIE-REGIE -->
-  <div class="sec">
-    <div class="sec-head"><span>Lauflicht-Muster (Chaser)</span></div>
-    <div class="row" id="chase-btns">
-      <button data-ch="melody" class="active">Melodie-Verfolger</button>
-      <button data-ch="inout">Außen ↔ Innen</button>
-      <button data-ch="lr">Links → Rechts</button>
-      <button data-ch="alt">Gerade / Ungerade</button>
-    </div>
-    <div class="slider-row"><span>Grundlicht</span><input type="range" id="s-base" min="0.05" max="0.75" step="0.02" value="0.30"><span class="val" id="v-base">0.30</span></div>
-    <div class="slider-row"><span>Dimmer-Trägheit</span><input type="range" id="s-rel" min="0.75" max="0.97" step="0.01" value="0.90"><span class="val" id="v-rel">0.90</span></div>
+    <div class="slider-row"><span>Grundlicht</span><input type="range" id="s-base" min="0.05" max="0.65" step="0.02" value="0.22"><span class="val" id="v-base">0.22</span></div>
+    <div class="slider-row"><span>Dimmer-Trägheit</span><input type="range" id="s-rel" min="0.75" max="0.97" step="0.01" value="0.89"><span class="val" id="v-rel">0.89</span></div>
     <div class="slider-row"><span>Reaktions-Gate</span><input type="range" id="s-gate" min="0.05" max="0.75" step="0.02" value="0.22"><span class="val" id="v-gate">0.22</span></div>
   </div>
 
-  <!-- 3. PAN & TILT -->
+  <!-- 3. PAN & TILT (REIN SONGPART-GESTEUERT) -->
   <div class="sec">
     <div class="sec-head"><span>Pan / Tilt (Songpart-Bewegung)</span></div>
     <div class="row" id="move-btns">
@@ -314,18 +339,16 @@
     ['#3a1cff', '#ff9500'],
     ['#ff0033', '#d8f3ff'],
     ['#6a00f4', '#00f5d4'],
-    ['#00e676', '#ffea00'],
-    ['#0066ff', '#ff6b00']
+    ['#00e676', '#ffea00']
   ];
-
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
   const st = {
     col1: '#ff2bd0',
     col2: '#3dffc8',
-    chaserMode: 'melody',
-    baseDimmer: 0.30,
-    release: 0.90,
+    patMode: 'auto', // auto | mesh | tunnel | laser | 2d
+    baseDimmer: 0.22,
+    release: 0.89,
     gate: 0.22,
     masterGain: 1.20,
     moveMode: 'songpart',
@@ -360,18 +383,14 @@
 
   function disconnectOtherSources(keep) {
     if (keep !== 'mic' && micStream) {
-      micStream.getTracks().forEach(t => t.stop());
-      micStream = null;
+      micStream.getTracks().forEach(t => t.stop()); micStream = null;
       if (micNode) { try { micNode.disconnect(); } catch (_) {} micNode = null; }
     }
     if (keep !== 'sys' && sysStream) {
-      sysStream.getTracks().forEach(t => t.stop());
-      sysStream = null;
+      sysStream.getTracks().forEach(t => t.stop()); sysStream = null;
       if (sysNode) { try { sysNode.disconnect(); } catch (_) {} sysNode = null; }
     }
-    if (keep !== 'file' && audioEl) {
-      audioEl.pause();
-    }
+    if (keep !== 'file' && audioEl) audioEl.pause();
   }
 
   function setAudioButtons(id, label) {
@@ -381,27 +400,23 @@
 
   document.getElementById('b-mic').onclick = async () => {
     try {
-      initAudio();
-      disconnectOtherSources('mic');
+      initAudio(); disconnectOtherSources('mic');
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       micNode = actx.createMediaStreamSource(micStream);
       micNode.connect(analyser);
-      st.srcMode = 'mic';
-      setAudioButtons('b-mic', 'Mikrofon');
+      st.srcMode = 'mic'; setAudioButtons('b-mic', 'Mikrofon');
     } catch (e) { alert('Mikrofon nicht verfügbar'); }
   };
 
   document.getElementById('b-sys').onclick = async () => {
     try {
-      initAudio();
-      disconnectOtherSources('sys');
+      initAudio(); disconnectOtherSources('sys');
       sysStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-      const audioTracks = sysStream.getAudioTracks();
-      if (!audioTracks.length) { alert('Bitte beim Teilen "Audio teilen" anhaken!'); return; }
-      sysNode = actx.createMediaStreamSource(new MediaStream(audioTracks));
+      const tracks = sysStream.getAudioTracks();
+      if (!tracks.length) { alert('Bitte beim Teilen "Audio teilen" anhaken!'); return; }
+      sysNode = actx.createMediaStreamSource(new MediaStream(tracks));
       sysNode.connect(analyser);
-      st.srcMode = 'sys';
-      setAudioButtons('b-sys', 'Systemton');
+      st.srcMode = 'sys'; setAudioButtons('b-sys', 'Systemton');
     } catch (e) {}
   };
 
@@ -409,8 +424,7 @@
   document.getElementById('f-in').onchange = e => {
     const file = e.target.files[0];
     if (!file) return;
-    initAudio();
-    disconnectOtherSources('file');
+    initAudio(); disconnectOtherSources('file');
     if (!audioEl) {
       audioEl = new Audio();
       audioEl.crossOrigin = 'anonymous';
@@ -420,25 +434,19 @@
     }
     audioEl.src = URL.createObjectURL(file);
     audioEl.play();
-    st.srcMode = 'file';
-    setAudioButtons('b-file', file.name.slice(0, 14));
+    st.srcMode = 'file'; setAudioButtons('b-file', file.name.slice(0, 14));
     e.target.value = '';
   };
 
   document.getElementById('b-demo').onclick = () => {
-    disconnectOtherSources('demo');
-    st.srcMode = 'demo';
-    setAudioButtons('b-demo', 'Demo');
+    disconnectOtherSources('demo'); st.srcMode = 'demo'; setAudioButtons('b-demo', 'Demo');
   };
 
-  // --- MUSIKALISCHE ANALYSE ---
+  // --- MUSIKALISCHE ANALYSE (SONGPART + MELODIE-TONHÖHE + BASS) ---
   let smoothBass = 0, smoothMelody = 0;
   let pitchNorm = 0.5, smoothPitchPos = 0.5, currentNoteName = '--';
-  let chaseStep = 0, stepCooldown = 0, prevOnsetEnergy = 0, stepAccent = 0;
   let longEnergy = 0.25, shortEnergy = 0.25;
   let songPart = 'GROOVE', dropFlashTimer = 0;
-
-  const chaseDots = document.querySelectorAll('#chase-dots .cdot');
 
   function analyzeMusic(t) {
     let rawBass = 0, rawMel = 0, detectedFreq = 0;
@@ -452,20 +460,16 @@
       else if (cycle < 0.75) mult = 1.25;
       else mult = 0.95;
 
-      const melodyScale = [261.6, 329.6, 392.0, 493.9, 523.3, 493.9, 392.0, 329.6];
-      const noteIdx = Math.floor(t * 2.0) % melodyScale.length;
-      detectedFreq = melodyScale[noteIdx];
+      const scale = [261.6, 329.6, 392.0, 493.9, 523.3, 493.9, 392.0, 329.6];
+      detectedFreq = scale[Math.floor(t * 2.0) % scale.length];
       const noteEnv = Math.pow(Math.max(0, 1 - ((t * 2.0) % 1) * 0.85), 1.4);
-
-      const kickPhase = (t * 2.0) % 1;
-      const kick = (cycle >= 0.12 && cycle < 0.30) ? 0.15 : Math.pow(Math.max(0, 1 - kickPhase * 3.0), 2.2);
+      const kick = (cycle >= 0.12 && cycle < 0.30) ? 0.15 : Math.pow(Math.max(0, 1 - ((t * 2.0) % 1) * 3.0), 2.2);
 
       rawBass = kick * mult * st.masterGain;
       rawMel  = noteEnv * 0.85 * Math.max(0.45, mult) * st.masterGain;
     } else {
       analyser.getByteFrequencyData(freqData);
-      const nyquist = actx.sampleRate / 2;
-      const binHz = nyquist / freqData.length;
+      const binHz = (actx.sampleRate / 2) / freqData.length;
 
       const bStart = Math.max(1, Math.floor(30 / binHz));
       const bEnd   = Math.max(bStart + 1, Math.floor(130 / binHz));
@@ -504,16 +508,6 @@
     }
     smoothPitchPos += (pitchNorm - smoothPitchPos) * 0.12;
 
-    if (stepCooldown > 0) stepCooldown--;
-    const triggerSig = Math.max(gatedBass, gatedMel * 0.85);
-    if (triggerSig > 0.28 && (triggerSig - prevOnsetEnergy) > 0.12 && stepCooldown === 0) {
-      chaseStep = (chaseStep + 1) % 8;
-      stepAccent = 1.0;
-      stepCooldown = 14;
-    }
-    prevOnsetEnergy = triggerSig * 0.7 + prevOnsetEnergy * 0.3;
-    stepAccent *= st.release;
-
     const energy = smoothBass * 0.55 + smoothMelody * 0.45;
     const prevPart = songPart;
     if (energy < 0.03) {
@@ -532,11 +526,6 @@
     if (dropFlashTimer > 0) dropFlashTimer--;
 
     document.getElementById('note-lbl').textContent = currentNoteName;
-    const dot = document.getElementById('pitch-dot');
-    dot.style.left = (smoothPitchPos * 82) + '%';
-    dot.style.opacity = smoothMelody > 0.05 ? '1' : '0.25';
-    dot.style.background = st.col2;
-
     const badge = document.getElementById('part-badge');
     badge.textContent = songPart;
     if (songPart === 'IDLE') { badge.style.background = 'rgba(255,255,255,0.08)'; badge.style.color = '#8e8ca8'; }
@@ -545,96 +534,128 @@
     else { badge.style.background = 'rgba(255,255,255,0.14)'; badge.style.color = '#f2f1fa'; }
   }
 
-  // --- EINGEBAUTE 3D-PROJEKTIONS-ENGINE (100% OFFLINE & CDN-UNABHÄNGIG) ---
+  // --- 2D-MUSTER GENERATOR (FÜTTERT DIE SCHEINWERFER-GRUPPEN!) ---
+  const mapCanvas = document.getElementById('map-canvas');
+  const mctx = mapCanvas.getContext('2d', { willReadFrequently: true });
+  const MW = mapCanvas.width, MH = mapCanvas.height;
+  const pultFrame = document.getElementById('pult2d-frame');
+
+  function updatePatternCanvas(t) {
+    // 1. Wenn "Live 2D-Pult" gewählt & Iframe geladen: echtes 2D-Canvas abgreifen!
+    if (st.patMode === '2d' && pultFrame && pultFrame.contentWindow) {
+      try {
+        const canvases = Array.from(pultFrame.contentWindow.document.querySelectorAll('canvas'));
+        let best = null, maxArea = 0;
+        for (const c of canvases) {
+          if (c.width * c.height > maxArea) { maxArea = c.width * c.height; best = c; }
+        }
+        if (best && best.width > 0) {
+          mctx.drawImage(best, 0, 0, MW, MH);
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // 2. Eingebaute 2D-Muster-Engine (reagiert auf Melodie-Tonhöhe, Bass & Songpart!)
+    mctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    mctx.fillRect(0, 0, MW, MH);
+
+    const activePat = st.patMode === 'auto'
+      ? (songPart === 'BREAK' ? 'mesh' : songPart === 'BUILD' ? 'tunnel' : songPart === 'DROP' ? 'laser' : 'mesh')
+      : st.patMode;
+
+    if (activePat === 'mesh') {
+      // 2D-Mesh-Welle: Melodie-Tonhöhe verschiebt den Wellenberg, Bass hebt die Amplitude!
+      const rows = 5;
+      for (let r = 0; r < rows; r++) {
+        const ratio = r / (rows - 1);
+        mctx.strokeStyle = ratio > 0.5 ? st.col1 : st.col2;
+        mctx.lineWidth = 2.5;
+        mctx.beginPath();
+        for (let x = 0; x <= MW; x += 4) {
+          const nx = x / MW;
+          const melPeak = Math.exp(-Math.pow((nx - smoothPitchPos) * 4.5, 2)) * (10 + smoothMelody * 22);
+          const wave = Math.sin(nx * 8 + t * 2.5 + r) * (3 + smoothBass * 10);
+          const y = (MH * 0.25 + ratio * MH * 0.6) - melPeak * ratio + wave;
+          x === 0 ? mctx.moveTo(x, y) : mctx.lineTo(x, y);
+        }
+        mctx.stroke();
+      }
+    } else if (activePat === 'tunnel') {
+      // Symmetrische Ringe / Tunnel (Außen <-> Innen Muster!)
+      for (let i = 0; i < 4; i++) {
+        const p = ((i / 4) + t * 0.35) % 1;
+        mctx.strokeStyle = i % 2 === 0 ? st.col2 : st.col1;
+        mctx.lineWidth = 3 + smoothBass * 3;
+        mctx.beginPath();
+        mctx.ellipse(MW / 2, MH / 2, p * MW * 0.52, p * MH * 0.52, 0, 0, Math.PI * 2);
+        mctx.stroke();
+      }
+    } else if (activePat === 'laser') {
+      // Fächer-Strahlen & kreuzende Linien (für Drops & Energie)
+      const beams = 7;
+      for (let i = 0; i < beams; i++) {
+        const u = i / (beams - 1);
+        const topX = MW * (0.1 + u * 0.8);
+        const botX = MW * (0.5 + Math.sin(t * 2.2 + u * Math.PI) * 0.48);
+        mctx.strokeStyle = i % 2 === 0 ? st.col2 : st.col1;
+        mctx.lineWidth = 2.5 + smoothBass * 2.5;
+        mctx.beginPath();
+        mctx.moveTo(topX, 0);
+        mctx.lineTo(botX, MH);
+        mctx.stroke();
+      }
+    }
+  }
+
+  // --- EINGEBAUTE 3D-BÜHNEN-ENGINE ---
   const canvas = document.getElementById('stage-canvas');
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0;
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = window.innerWidth;
-    H = window.innerHeight;
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  // Kamera-Zustand (Maus/Touch-Orbit + Auto-Kamera)
   const cam = { yaw: 0, pitch: 0.22, dist: 16.5, dragging: false, lastX: 0, lastY: 0 };
-
   canvas.addEventListener('pointerdown', e => {
-    cam.dragging = true;
-    cam.lastX = e.clientX;
-    cam.lastY = e.clientY;
-    st.autoCam = false;
-    document.getElementById('btn-cam-auto').classList.remove('fx-on');
+    cam.dragging = true; cam.lastX = e.clientX; cam.lastY = e.clientY;
+    st.autoCam = false; document.getElementById('btn-cam-auto').classList.remove('fx-on');
   });
   window.addEventListener('pointermove', e => {
     if (!cam.dragging) return;
-    cam.yaw   -= (e.clientX - cam.lastX) * 0.006;
+    cam.yaw -= (e.clientX - cam.lastX) * 0.006;
     cam.pitch = Math.max(-0.15, Math.min(0.85, cam.pitch + (e.clientY - cam.lastY) * 0.005));
-    cam.lastX = e.clientX;
-    cam.lastY = e.clientY;
+    cam.lastX = e.clientX; cam.lastY = e.clientY;
   });
   window.addEventListener('pointerup', () => cam.dragging = false);
   canvas.addEventListener('wheel', e => {
     cam.dist = Math.max(8, Math.min(28, cam.dist + e.deltaY * 0.01));
   }, { passive: true });
 
-  // 3D -> 2D Projektion
   function project(x, y, z) {
-    // Kamera schaut auf (0, 3.2, 0)
-    const tx = x;
-    const ty = y - 3.2;
-    const tz = z;
-
-    // Yaw (Y-Achse)
+    const tx = x, ty = y - 3.2, tz = z;
     const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
-    const rx = tx * cosY - tz * sinY;
-    const rz1 = tx * sinY + tz * cosY;
-
-    // Pitch (X-Achse)
+    const rx = tx * cosY - tz * sinY, rz1 = tx * sinY + tz * cosY;
     const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch);
-    const ry = ty * cosP - rz1 * sinP;
-    const rz = ty * sinP + rz1 * cosP + cam.dist;
-
+    const ry = ty * cosP - rz1 * sinP, rz = ty * sinP + rz1 * cosP + cam.dist;
     if (rz <= 0.5) return null;
     const fov = Math.min(W, H) * 0.92;
-    return {
-      x: W / 2 + (rx / rz) * fov,
-      y: H * 0.44 - (ry / rz) * fov,
-      z: rz,
-      scale: fov / rz
-    };
+    return { x: W / 2 + (rx / rz) * fov, y: H * 0.44 - (ry / rz) * fov, scale: fov / rz };
   }
 
-  function hexToRgba(hex, alpha) {
-    const n = parseInt(hex.slice(1), 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-  }
-
-  function getChaserWeight(idx, uPos) {
-    if (st.chaserMode === 'melody') {
-      const dist = Math.abs(uPos - smoothPitchPos);
-      return Math.max(0, 1 - dist * 3.4);
-    }
-    if (st.chaserMode === 'inout') {
-      const pair = idx < 4 ? idx : 7 - idx;
-      return pair === (chaseStep % 4) ? 1.0 : 0.0;
-    }
-    if (st.chaserMode === 'lr') return idx === chaseStep ? 1.0 : 0.0;
-    if (st.chaserMode === 'alt') return (idx % 2) === (chaseStep % 2) ? 1.0 : 0.0;
-    return 0.5;
-  }
-
-  // 16 Moving Heads Zustand
+  // 16 Moving Heads (8 oben an Traverse, 8 unten am Boden)
   const heads = [];
   for (let i = 0; i < 8; i++) {
     const nx = (i / 7) * 2 - 1;
-    heads.push({ x: nx * 6.4, y: 7.0, z: -2.2, isFloor: false, index: i, normX: nx, uPos: i / 7, curDim: 0.3, curPan: nx * 0.35, curTilt: 0.3 });
-    heads.push({ x: nx * 6.0, y: 0.1, z:  2.4, isFloor: true,  index: i, normX: nx, uPos: i / 7, curDim: 0.3, curPan: nx * 0.35, curTilt: 0.3 });
+    const uPos = i / 7;
+    heads.push({ x: nx * 6.4, y: 7.0, z: -2.2, isFloor: false, normX: nx, uPos, vSample: 0.30, curDim: 0.25, curR: 61, curG: 255, curB: 200, curPan: nx * 0.35, curTilt: 0.3 });
+    heads.push({ x: nx * 6.0, y: 0.1, z:  2.4, isFloor: true,  normX: nx, uPos, vSample: 0.78, curDim: 0.25, curR: 255, curG: 43, curB: 208, curPan: nx * 0.35, curTilt: 0.3 });
   }
 
   let simT = 0, lastT = performance.now(), frames = 0, movePhase = 0;
@@ -647,6 +668,10 @@
     frames++;
 
     analyzeMusic(simT);
+    updatePatternCanvas(simT);
+
+    // Pixelmap-Daten aus dem 2D-Muster-Canvas auslesen!
+    const imgData = mctx.getImageData(0, 0, MW, MH).data;
 
     if (st.autoCam) {
       cam.yaw = Math.sin(simT * 0.18) * 0.42;
@@ -657,42 +682,31 @@
     const isBlinder = st.blinder || dropFlashTimer > 0;
     const isStrobeOn = st.manualStrobe && (frames % 3 === 0);
 
-    // HUD Dots
-    chaseDots.forEach((d, idx) => {
-      const w = getChaserWeight(idx, idx / 7);
-      d.style.background = w > 0.35 ? st.col2 : 'rgba(255,255,255,0.12)';
-    });
-
-    // Hintergrund
+    // Hintergrund & Bühne
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#060414';
     ctx.fillRect(0, 0, W, H);
 
-    // Bühnen-Boden-Gitter zeichnen
     ctx.lineWidth = 1;
     for (let gx = -9; gx <= 9; gx += 1.5) {
-      const p1 = project(gx, 0, -5);
-      const p2 = project(gx, 0, 5);
+      const p1 = project(gx, 0, -5), p2 = project(gx, 0, 5);
       if (p1 && p2) {
         ctx.strokeStyle = Math.abs(gx) === 9 ? 'rgba(61,255,200,0.35)' : 'rgba(90, 75, 165, 0.25)';
         ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
       }
     }
     for (let gz = -5; gz <= 5; gz += 1.25) {
-      const p1 = project(-9, 0, gz);
-      const p2 = project(9, 0, gz);
+      const p1 = project(-9, 0, gz), p2 = project(9, 0, gz);
       if (p1 && p2) {
         ctx.strokeStyle = Math.abs(gz) === 5 ? 'rgba(61,255,200,0.35)' : 'rgba(90, 75, 165, 0.25)';
         ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
       }
     }
 
-    // Traverse (Truss) zeichnen
     const drawLine3D = (x1, y1, z1, x2, y2, z2, color, lw) => {
       const a = project(x1, y1, z1), b = project(x2, y2, z2);
       if (!a || !b) return;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = lw;
+      ctx.strokeStyle = color; ctx.lineWidth = lw;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     };
     drawLine3D(-7.4, 7.2, -2.2, 7.4, 7.2, -2.2, '#5c6282', 5);
@@ -700,10 +714,9 @@
     drawLine3D(-7.4, 0, -2.2, -7.4, 7.2, -2.2, '#4d5270', 4);
     drawLine3D( 7.4, 0, -2.2,  7.4, 7.2, -2.2, '#4d5270', 4);
 
-    // Strobe-Leisten an der Traverse
+    // Strobe Bars
     for (let i = 0; i < 6; i++) {
-      const sx = ((i / 5) * 2 - 1) * 5.2;
-      const sp = project(sx, 6.55, -2.15);
+      const sp = project(((i / 5) * 2 - 1) * 5.2, 6.55, -2.15);
       if (!sp) continue;
       const on = !st.blackout && (isBlinder || (isStrobeOn && (i + frames) % 2 === 0));
       ctx.fillStyle = on ? '#ffffff' : '#1e1e30';
@@ -711,7 +724,7 @@
       ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, bw, bh);
     }
 
-    // Songpart-Bewegung berechnen
+    // Songpart-Bewegung (rein vom Songpart!)
     let partSpeed = 0, partAmp = 0;
     if (songPart === 'IDLE')        { partSpeed = 0.0;  partAmp = 0.0; }
     else if (songPart === 'BREAK')  { partSpeed = 0.35; partAmp = 0.45; }
@@ -720,26 +733,33 @@
     else if (songPart === 'DROP')   { partSpeed = 1.50; partAmp = 1.20; }
     movePhase += dt * st.moveSpeed * partSpeed;
 
-    // Additive Lichtkegel zeichnen
     ctx.globalCompositeOperation = 'lighter';
 
     for (let i = 0; i < heads.length; i++) {
       const h = heads[i];
-      const chaseW = getChaserWeight(h.index, h.uPos);
-      const lampColor = h.isFloor ? st.col1 : st.col2;
 
-      let targetDim = 0;
-      if (!h.isFloor) {
-        const activeBoost = chaseW * (0.45 + smoothMelody * 0.65 + stepAccent * 0.35);
-        targetDim = st.baseDimmer + activeBoost;
-        if (songPart === 'DROP') targetDim = Math.max(targetDim, 0.55 + smoothBass * 0.55);
-      } else {
-        if (songPart === 'BREAK' || songPart === 'IDLE') targetDim = st.baseDimmer * 0.45;
-        else targetDim = st.baseDimmer * 0.75 + smoothBass * (songPart === 'DROP' ? 0.95 : 0.65);
+      // 2D-Muster-Pixel an der Position dieses Scheinwerfers auslesen!
+      const px = Math.min(MW - 1, Math.max(0, Math.floor(h.uPos * (MW - 1))));
+      const py = Math.min(MH - 1, Math.max(0, Math.floor(h.vSample * (MH - 1))));
+      const idx = (py * MW + px) * 4;
+      const r = imgData[idx], g = imgData[idx + 1], b = imgData[idx + 2];
+      const patLum = Math.max(r, g, b) / 255;
+
+      // Im BREAK bleiben die Boden-Heads dezent, damit die obere Traverse solo glänzt
+      const partMult = (h.isFloor && (songPart === 'BREAK' || songPart === 'IDLE')) ? 0.35 : 1.0;
+      const targetDim = Math.min(1.0, (st.baseDimmer + patLum * 0.85) * partMult);
+
+      // Weiche Dimmer-Trägheit
+      h.curDim += (targetDim - h.curDim) * (1 - st.release * 0.82);
+
+      // Farbe aus dem 2D-Muster übernehmen (oder Fallback-Farbe wenn Pixel dunkel)
+      if (patLum > 0.12) {
+        h.curR += (r - h.curR) * 0.25;
+        h.curG += (g - h.curG) * 0.25;
+        h.curB += (b - h.curB) * 0.25;
       }
 
-      h.curDim += (Math.min(1.0, targetDim) - h.curDim) * 0.16;
-
+      // Pan & Tilt (nur nach Songpart!)
       let targetPan = h.normX * st.panRange * 0.4;
       let targetTilt = st.tiltBase;
 
@@ -770,7 +790,6 @@
       h.curPan  += (targetPan  - h.curPan)  * 0.04;
       h.curTilt += (targetTilt - h.curTilt) * 0.04;
 
-      // Strahl-Endpunkt im 3D-Raum berechnen
       const beamLen = 13.5;
       const dirY = h.isFloor ? 1 : -1;
       const dx = Math.sin(h.curPan) * beamLen;
@@ -781,10 +800,10 @@
       const pEnd   = project(h.x + dx, h.y + dy, h.z + dz);
       if (!pStart || !pEnd) continue;
 
-      let alpha = h.curDim * st.fogOpacity * 0.85;
-      let activeCol = lampColor;
+      let alpha = h.curDim * st.fogOpacity * 0.9;
+      let cr = Math.round(h.curR), cg = Math.round(h.curG), cb = Math.round(h.curB);
       if (st.blackout || (st.manualStrobe && !isStrobeOn)) alpha = 0;
-      else if (isBlinder || isStrobeOn) { alpha = 0.85; activeCol = '#ffffff'; }
+      else if (isBlinder || isStrobeOn) { alpha = 0.88; cr = 255; cg = 255; cb = 255; }
 
       if (alpha > 0.01) {
         const endSpread = (0.75 + h.curDim * 0.45) * st.beamWidth * pEnd.scale;
@@ -794,9 +813,9 @@
         const ox2 = Math.cos(ang) * endSpread,   oy2 = Math.sin(ang) * endSpread;
 
         const grad = ctx.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
-        grad.addColorStop(0, hexToRgba(activeCol, Math.min(0.95, alpha * 1.3)));
-        grad.addColorStop(0.65, hexToRgba(activeCol, alpha * 0.35));
-        grad.addColorStop(1, hexToRgba(activeCol, 0));
+        grad.addColorStop(0, `rgba(${cr},${cg},${cb},${Math.min(0.95, alpha * 1.3)})`);
+        grad.addColorStop(0.65, `rgba(${cr},${cg},${cb},${alpha * 0.35})`);
+        grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
 
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -808,9 +827,8 @@
         ctx.fill();
       }
 
-      // Scheinwerfer-Linse (immer sichtbar)
       const lensR = Math.max(3, 0.18 * pStart.scale);
-      ctx.fillStyle = alpha > 0.02 ? activeCol : '#222238';
+      ctx.fillStyle = alpha > 0.02 ? `rgb(${cr},${cg},${cb})` : '#222238';
       ctx.beginPath();
       ctx.arc(pStart.x, pStart.y, lensR, 0, Math.PI * 2);
       ctx.fill();
@@ -821,46 +839,53 @@
   requestAnimationFrame(render);
 
   // --- UI BINDINGS ---
-  const palSel = document.getElementById('pal-sel');
-  const c1El = document.getElementById('c1');
-  const c2El = document.getElementById('c2');
-
-  function applyPaletteColors() {
-    c1El.value = st.col1;
-    c2El.value = st.col2;
+  const drawer = document.getElementById('pult2d-drawer');
+  function open2DDrawer() {
+    if (!pultFrame.src) pultFrame.src = pultFrame.dataset.src;
+    drawer.classList.remove('closed');
   }
-  applyPaletteColors();
+  document.getElementById('btn-open-2d').onclick = open2DDrawer;
+  document.getElementById('btn-close-2d').onclick = () => drawer.classList.add('closed');
+
+  document.querySelectorAll('.zoom-btn').forEach(btn => {
+    btn.onclick = () => {
+      const z = parseFloat(btn.dataset.zoom);
+      pultFrame.style.transform = `scale(${z})`;
+      pultFrame.style.width = `${100 / z}%`;
+      pultFrame.style.height = `${100 / z}%`;
+      document.querySelectorAll('.zoom-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    };
+  });
+
+  const patNames = { auto: 'Auto-Muster', mesh: 'Mesh-Welle', tunnel: 'Tunnel', laser: 'Laser-Fächer', '2d': 'Live 2D-Pult' };
+  document.querySelectorAll('#pat-btns button').forEach(b => {
+    b.onclick = () => {
+      st.patMode = b.dataset.pat;
+      document.getElementById('src-lbl').textContent = patNames[st.patMode];
+      document.querySelectorAll('#pat-btns button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      if (st.patMode === '2d') open2DDrawer();
+    };
+  });
+
+  const palSel = document.getElementById('pal-sel');
+  const c1El = document.getElementById('c1'), c2El = document.getElementById('c2');
+  const syncCols = () => { c1El.value = st.col1; c2El.value = st.col2; };
+  syncCols();
 
   palSel.onchange = () => {
     if (palSel.value === 'custom') return;
-    const p = PALETTES[Number(palSel.value)];
-    [st.col1, st.col2] = p;
-    applyPaletteColors();
+    [st.col1, st.col2] = PALETTES[Number(palSel.value)];
+    syncCols();
   };
-
   c1El.oninput = () => { st.col1 = c1El.value; palSel.value = 'custom'; };
   c2El.oninput = () => { st.col2 = c2El.value; palSel.value = 'custom'; };
-
-  document.getElementById('b-swap-col').onclick = () => {
-    [st.col1, st.col2] = [st.col2, st.col1];
-    palSel.value = 'custom';
-    applyPaletteColors();
-  };
-
+  document.getElementById('b-swap-col').onclick = () => { [st.col1, st.col2] = [st.col2, st.col1]; palSel.value = 'custom'; syncCols(); };
   document.getElementById('b-rand-col').onclick = () => {
     const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
-    st.col1 = rh(); st.col2 = rh();
-    palSel.value = 'custom';
-    applyPaletteColors();
+    st.col1 = rh(); st.col2 = rh(); palSel.value = 'custom'; syncCols();
   };
-
-  document.querySelectorAll('#chase-btns button').forEach(b => {
-    b.onclick = () => {
-      st.chaserMode = b.dataset.ch;
-      document.querySelectorAll('#chase-btns button').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-    };
-  });
 
   document.querySelectorAll('#move-btns button').forEach(b => {
     b.onclick = () => {
@@ -900,11 +925,9 @@
   tog('btn-cam-auto', 'autoCam');
 
   document.getElementById('btn-cam-reset').onclick = () => {
-    st.autoCam = false;
-    document.getElementById('btn-cam-auto').classList.remove('fx-on');
+    st.autoCam = false; document.getElementById('btn-cam-auto').classList.remove('fx-on');
     cam.yaw = 0; cam.pitch = 0.22; cam.dist = 16.5;
   };
-
   document.getElementById('btn-ui').onclick = () => document.getElementById('desk').classList.toggle('hidden');
 
   window.addEventListener('keydown', e => {
