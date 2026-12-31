@@ -1,941 +1,1018 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Mesh 3D Lichtpult v0.6.1 – Echtzeit Auto-BPM & Beat-Lock</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>MESH 3D Stage v0.7.0</title>
 <style>
   :root {
-    --bg: #05030f;
-    --panel: rgba(14, 11, 28, 0.92);
-    --border: rgba(255, 255, 255, 0.14);
-    --text: #f2f1fa;
-    --muted: #9390b0;
-    --accent: #3dffc8;
-    --accent2: #ff2bd0;
+    --bg: #05060a;
+    --panel: rgba(12, 15, 24, 0.84);
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #eef2ff;
+    --muted: #8b95b0;
+    --accent: #38bdf8;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-  body {
-    background: var(--bg);
-    color: var(--text);
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    overflow: hidden;
-    width: 100vw;
-    height: 100vh;
   }
-  #stage-canvas {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-    z-index: 1;
-    touch-action: none;
-  }
+  canvas { display: block; width: 100%; height: 100%; }
 
-  /* HUD oben links: Live-BPM + Lock-Status + Takt 1-2-3-4 */
-  #hud-box {
-    position: fixed;
-    top: 12px;
-    left: 12px;
-    z-index: 15;
+  #hud {
+    position: fixed; top: 12px; left: 12px; right: 12px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    pointer-events: none; z-index: 10;
+  }
+  .pill {
+    pointer-events: auto;
     background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 12px;
     backdrop-filter: blur(10px);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 235px;
-  }
-  .hud-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 10px;
-    letter-spacing: 0.7px;
-    color: var(--muted);
-  }
-  .badge {
-    font-weight: 800;
-    font-size: 10px;
-    padding: 2px 7px;
-    border-radius: 4px;
-    background: rgba(61, 255, 200, 0.16);
-    color: var(--accent);
-  }
-  .beat-boxes {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
-  }
-  .bbox {
-    height: 18px;
-    border-radius: 4px;
-    background: rgba(255,255,255,0.07);
-    border: 1px solid rgba(255,255,255,0.1);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    font-weight: 700;
-    color: var(--muted);
-    transition: 0.08s;
-  }
-  .bbox.on {
-    background: var(--accent);
-    color: #05030f;
-    border-color: var(--accent);
-    box-shadow: 0 0 10px rgba(61, 255, 200, 0.5);
-  }
-  .bbox.on.one {
-    background: var(--accent2);
-    color: #fff;
-    border-color: var(--accent2);
-    box-shadow: 0 0 12px rgba(255, 43, 208, 0.6);
-  }
-
-  #top-controls {
-    position: fixed;
-    top: 12px;
-    right: 12px;
-    z-index: 20;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  #desk {
-    position: fixed;
-    bottom: 12px;
-    left: 12px;
-    right: 12px;
-    z-index: 10;
-    background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 10px 12px;
-    backdrop-filter: blur(14px);
-    display: grid;
-    grid-template-columns: 1.15fr 1.3fr 1.25fr 1.1fr;
-    gap: 10px;
-    max-height: 46vh;
-    overflow-y: auto;
-    transition: transform 0.25s ease, opacity 0.25s ease;
-  }
-  #desk.hidden { transform: translateY(120%); opacity: 0; pointer-events: none; }
-
-  .sec {
-    background: rgba(255,255,255,0.03);
-    border: 1px solid rgba(255,255,255,0.07);
     border-radius: 10px;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    padding: 7px 11px;
+    font-size: 12px;
+    display: flex; align-items: center; gap: 8px;
   }
-  .sec-head {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 1.1px;
-    color: var(--muted);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  button {
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.12);
-    color: var(--text);
-    padding: 5px 8px;
-    border-radius: 6px;
-    font-size: 11px;
+  button, label.btn {
     cursor: pointer;
-    transition: 0.12s;
-  }
-  button:hover { background: rgba(255,255,255,0.16); }
-  button.active { background: var(--accent); color: #05030f; font-weight: 700; border-color: var(--accent); }
-  button.fx-on { background: var(--accent2); color: #fff; border-color: var(--accent2); box-shadow: 0 0 10px rgba(255,43,208,0.5); }
-  button.blinder:active, button.blinder.pressed { background: #fff; color: #000; box-shadow: 0 0 25px #fff; }
-
-  .slider-row {
-    display: grid;
-    grid-template-columns: 76px 1fr 32px;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-  }
-  input[type="range"] {
-    -webkit-appearance: none;
-    width: 100%;
-    height: 4px;
-    background: rgba(255,255,255,0.16);
-    border-radius: 3px;
-    outline: none;
-  }
-  input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--accent);
-    cursor: pointer;
-  }
-  .val { font-size: 10px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-  input[type="color"] {
-    -webkit-appearance: none;
-    border: none;
-    width: 26px;
-    height: 22px;
-    background: none;
-    cursor: pointer;
-  }
-  input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; }
-  select {
-    background: rgba(20, 18, 40, 0.95);
+    background: rgba(255, 255, 255, 0.08);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 4px 6px;
-    font-size: 11px;
-    outline: none;
-    flex: 1;
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background 0.15s, border-color 0.15s;
   }
+  button:hover, label.btn:hover { background: rgba(255, 255, 255, 0.16); }
+  button.active { background: var(--accent); color: #04101a; border-color: var(--accent); }
+  input[type="file"] { display: none; }
 
-  @media (max-width: 960px) { #desk { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 560px) { #desk { grid-template-columns: 1fr; } }
+  .badge {
+    font-weight: 800; letter-spacing: 0.06em; padding: 3px 8px;
+    border-radius: 6px; font-size: 11px; text-transform: uppercase;
+    background: rgba(56, 189, 248, 0.18); color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+  }
+  .badge.CUT { background: rgba(148, 163, 184, 0.2); color: #e2e8f0; border-color: #94a3b8; }
+  .badge.FILL { background: rgba(245, 158, 11, 0.22); color: #fbbf24; border-color: #f59e0b; }
+  .badge.SHOUT { background: rgba(255, 255, 255, 0.24); color: #ffffff; border-color: #ffffff; }
+  .badge.BUILD { background: rgba(168, 85, 247, 0.24); color: #d8b4fe; border-color: #a855f7; }
+  .badge.DROP { background: rgba(239, 68, 68, 0.28); color: #fca5a5; border-color: #ef4444; }
+
+  .beat-dots { display: flex; gap: 5px; }
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+    transition: transform 0.06s, background 0.06s;
+  }
+  .dot.on { background: var(--accent); transform: scale(1.3); box-shadow: 0 0 8px var(--accent); }
+  .dot.one.on { background: #ffffff; box-shadow: 0 0 10px #ffffff; }
+
+  #timeline-wrap {
+    position: fixed; left: 12px; right: 12px; bottom: 12px;
+    background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px; z-index: 10; display: none;
+  }
+  #timeline-header {
+    display: flex; justify-content: space-between; font-size: 11px;
+    color: var(--muted); margin-bottom: 5px; gap: 8px;
+  }
+  #timeline-bar {
+    position: relative; width: 100%; height: 18px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 5px; overflow: hidden; cursor: pointer;
+  }
+  #timeline-progress {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 0%;
+    background: rgba(255, 255, 255, 0.22); pointer-events: none;
+  }
+  .cue-seg {
+    position: absolute; top: 0; bottom: 0; opacity: 0.72; pointer-events: none;
+  }
+  .cue-marker {
+    position: absolute; top: 0; bottom: 0; width: 2px; pointer-events: none;
+  }
 </style>
 </head>
 <body>
 
-<canvas id="stage-canvas"></canvas>
+<div id="hud">
+  <div class="pill">
+    <strong>MESH 3D</strong>
+    <span style="color:var(--muted);font-size:11px;">v0.7.0</span>
+    <label class="btn" for="audio-file">Audio laden</label>
+    <input id="audio-file" type="file" accept="audio/*" />
+    <button id="btn-mic">Mic</button>
+    <button id="btn-play" style="display:none;">Pause</button>
+  </div>
 
-<!-- HUD: ECHTZEIT AUTO-BPM + LOCK + TAKT 1-2-3-4 -->
-<div id="hud-box">
-  <div class="hud-row">
-    <span>v0.6.1 · <b id="bpm-lbl" style="color:var(--text);font-size:12px;">124 BPM</b> <span id="lock-lbl" style="color:var(--accent);font-size:9px;">(TRACKING)</span></span>
-    <span class="badge" id="part-badge">GROOVE</span>
+  <div class="pill">
+    <span id="bpm-val" style="font-weight:700;">124 BPM</span>
+    <div class="beat-dots">
+      <div class="dot one" id="d0"></div>
+      <div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div>
+      <div class="dot" id="d3"></div>
+    </div>
+    <span id="bar-val" style="color:var(--muted);">Takt 1/4</span>
   </div>
-  <div class="beat-boxes" id="beat-boxes">
-    <div class="bbox">1</div>
-    <div class="bbox">2</div>
-    <div class="bbox">3</div>
-    <div class="bbox">4</div>
+
+  <div class="pill">
+    <span class="badge GROOVE" id="state-badge">GROOVE</span>
+    <span id="next-cue" style="color:var(--muted);font-size:11px;">Live-Analyse</span>
   </div>
-  <div class="hud-row">
-    <span>Takt: <b id="bar-lbl" style="color:var(--text)">1 / 8</b></span>
-    <span id="audio-stat">Demo</span>
+
+  <div class="pill">
+    <span style="color:var(--muted);">Farben</span>
+    <input type="color" id="col-a" value="#00d2ff" style="width:22px;height:20px;border:none;background:none;cursor:pointer;" />
+    <input type="color" id="col-b" value="#ff2a6d" style="width:22px;height:20px;border:none;background:none;cursor:pointer;" />
+    <button id="btn-cam">Kamera: Auto</button>
   </div>
 </div>
 
-<div id="top-controls">
-  <button id="btn-sync1" style="background:rgba(61,255,200,0.18);border-color:var(--accent);">Sync „1“</button>
-  <button id="btn-cam-auto" class="fx-on">Auto-Kamera</button>
-  <button id="btn-cam-reset">Reset</button>
-  <button id="btn-ui">Pult [H]</button>
-  <button onclick="location.href='index.html'">← 2D Mesh</button>
-</div>
-
-<div id="desk">
-  <!-- 1. AUDIO-INPUT & 2 FARBEN -->
-  <div class="sec">
-    <div class="sec-head"><span>Audio-Input (Live-BPM)</span></div>
-    <div class="row">
-      <button id="b-mic">Mikrofon</button>
-      <button id="b-file">Datei</button>
-      <button id="b-sys">Systemton</button>
-      <button id="b-demo" class="active">Demo</button>
-      <input type="file" id="f-in" accept="audio/*" hidden>
-    </div>
-
-    <div class="sec-head" style="margin-top:2px;"><span>2-Farben-Look (+ Weiß Strobe)</span></div>
-    <div class="row">
-      <select id="pal-sel">
-        <option value="custom">Eigene 2 Farben</option>
-        <option value="0" selected>Magenta / Cyan</option>
-        <option value="1">Congo / Amber</option>
-        <option value="2">Rot / Kaltweiß</option>
-        <option value="3">UV / Türkis</option>
-        <option value="4">Grün / Gold</option>
-      </select>
-      <input type="color" id="c1" value="#ff2bd0" title="Farbe 1 (Boden / Gegen-Takt)">
-      <input type="color" id="c2" value="#3dffc8" title="Farbe 2 (Traverse / Chaser)">
-      <button id="b-swap-col">⇄</button>
-      <button id="b-rand-col">🎲</button>
-    </div>
+<div id="timeline-wrap">
+  <div id="timeline-header">
+    <span id="track-name">Kein Track geladen</span>
+    <span id="cue-legend">Grau: Cut | Lila: Build | Rot: Drop | Gelb: Fill | Weiß: Shout</span>
+    <span id="track-time">0:00 / 0:00</span>
   </div>
-
-  <!-- 2. TAKT-CHASER -->
-  <div class="sec">
-    <div class="sec-head"><span>Takt-Chaser (1–2–3–4)</span></div>
-    <div class="row" id="chase-btns">
-      <button data-ch="auto" class="active">Auto-Show</button>
-      <button data-ch="inout">Außen ↔ Innen</button>
-      <button data-ch="lr">Links → Rechts</button>
-      <button data-ch="alt">2er-Wechsel</button>
-      <button data-ch="center">Mitte-Out</button>
-    </div>
-    <div class="slider-row"><span>Grundlicht</span><input type="range" id="s-base" min="0.05" max="0.65" step="0.02" value="0.22"><span class="val" id="v-base">0.22</span></div>
-    <div class="slider-row"><span>Fade-Weichheit</span><input type="range" id="s-fade" min="0.05" max="0.45" step="0.01" value="0.18"><span class="val" id="v-fade">0.18</span></div>
-    <div class="slider-row"><span>Musik-Gate</span><input type="range" id="s-gate" min="0.05" max="0.75" step="0.02" value="0.22"><span class="val" id="v-gate">0.22</span></div>
-  </div>
-
-  <!-- 3. PAN & TILT (4-TAKT BEWEGUNG) -->
-  <div class="sec">
-    <div class="sec-head"><span>Pan / Tilt (Songpart-Bewegung)</span></div>
-    <div class="row" id="move-btns">
-      <button data-mv="songpart" class="active">Auto-Songpart</button>
-      <button data-mv="sweep">Slow-Sweep</button>
-      <button data-mv="fan">Fächer</button>
-      <button data-mv="cross">X-Cross</button>
-      <button data-mv="stat">Statisch</button>
-    </div>
-    <div class="slider-row"><span>Pan-Weite</span><input type="range" id="s-pan" min="0" max="1.4" step="0.05" value="0.85"><span class="val" id="v-pan">0.85</span></div>
-    <div class="slider-row"><span>Tilt-Höhe</span><input type="range" id="s-tilt" min="-0.4" max="0.9" step="0.05" value="0.30"><span class="val" id="v-tilt">0.30</span></div>
-    <div class="slider-row"><span>BPM-Range</span><select id="bpm-range"><option value="70-150" selected>Standard (70–150)</option><option value="115-175">Techno / DnB (115–175)</option><option value="65-120">HipHop / Downtempo (65–120)</option></select></div>
-  </div>
-
-  <!-- 4. LIVE-PULT & SHOW-FX -->
-  <div class="sec">
-    <div class="sec-head"><span>Live-Pult & FX</span></div>
-    <div class="row">
-      <button id="b-blinder" class="blinder">Blinder [Space]</button>
-      <button id="b-strobe">Strobe [S]</button>
-      <button id="b-blackout">Blackout [B]</button>
-      <button id="b-drop-fx" class="fx-on">Drop-Blinder</button>
-    </div>
-    <div class="slider-row"><span>Input-Gain</span><input type="range" id="s-gain" min="0.4" max="2.5" step="0.05" value="1.20"><span class="val" id="v-gain">1.20</span></div>
-    <div class="slider-row"><span>Beam-Dicke</span><input type="range" id="s-beam" min="0.5" max="2.2" step="0.05" value="1.10"><span class="val" id="v-beam">1.10</span></div>
-    <div class="slider-row"><span>Nebel-Glow</span><input type="range" id="s-fog" min="0.15" max="1.0" step="0.05" value="0.62"><span class="val" id="v-fog">0.62</span></div>
+  <div id="timeline-bar">
+    <div id="cue-layer"></div>
+    <div id="timeline-progress"></div>
   </div>
 </div>
+
+<canvas id="stage"></canvas>
 
 <script>
 (() => {
-  const PALETTES = [
-    ['#ff2bd0', '#3dffc8'],
-    ['#3a1cff', '#ff9500'],
-    ['#ff0033', '#d8f3ff'],
-    ['#6a00f4', '#00f5d4'],
-    ['#00e676', '#ffea00']
-  ];
+  'use strict';
 
-  const st = {
-    col1: '#ff2bd0',
-    col2: '#3dffc8',
-    chaserMode: 'auto',
-    baseDimmer: 0.22,
-    fadeSpeed: 0.18,
-    gate: 0.22,
-    masterGain: 1.20,
-    moveMode: 'songpart',
-    panRange: 0.85,
-    tiltBase: 0.30,
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  // --- Striktes 2-Farben-System (+ Weiß für Strobe/Blinder/Cut-Spots) ---
+  const palette = {
+    colA: '#00d2ff',
+    colB: '#ff2a6d',
+    white: '#ffffff'
+  };
+  document.getElementById('col-a').addEventListener('input', e => palette.colA = e.target.value);
+  document.getElementById('col-b').addEventListener('input', e => palette.colB = e.target.value);
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+  }
+
+  function formatTime(sec) {
+    if (!isFinite(sec) || sec < 0) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  }
+
+  // --- Audio & Analyse Engine (v0.7.0) ---
+  let audioCtx = null;
+  let analyser = null;
+  let sourceNode = null;
+  let micStream = null;
+  let audioEl = null;
+  let freqData = null;
+  let prevSpectrum = null;
+  let isPlaying = false;
+
+  // Look-Ahead Cue-Liste aus decodeAudioData
+  let trackCues = [];
+  let trackDuration = 0;
+
+  const state = {
     bpm: 124,
-    bpmMin: 70,
-    bpmMax: 150,
-    beamWidth: 1.10,
-    fogOpacity: 0.62,
-    blinder: false,
-    manualStrobe: false,
-    blackout: false,
-    dropBlinder: true,
-    autoCam: true,
-    srcMode: 'demo'
+    beatIndex: 0,      // 0..3 im Takt
+    barIndex: 0,       // 0..3 im 4-Takt-Phrasing
+    sixteenthIndex: 0, // 0..15 für Snare-Roll / Fill
+    lastBeatTime: 0,
+    last16thTime: 0,
+    phase: 0,
+    phrasePhase: 0,
+
+    // Energie-Bänder
+    subBass: 0,
+    lowMid: 0,
+    vocalPresence: 0,  // 1 - 4 kHz
+    highAir: 0,
+    centroid: 0,
+
+    // Gleitende 4-Takt-Referenzwerte
+    avgSubBass: 0.25,
+    avgMid: 0.2,
+    avgVocal: 0.15,
+    avgCentroid: 0.3,
+    centroidTrend: 0,
+
+    // Event- & Zustandserkennung
+    mode: 'GROOVE',     // GROOVE | CUT | BUILD | DROP | FILL | SHOUT
+    basePart: 'GROOVE', // GROOVE | CUT | BUILD | DROP
+    fillTimer: 0,
+    shoutTimer: 0,
+    dropFlashTimer: 0,
+    cutHoldTimer: 0,
+    snareHits: [],
+    onsetIntervals: [],
+    lastOnsetTime: 0,
+    fluxHistory: []
   };
 
-  // --- AUDIO ENGINE ---
-  let actx = null, analyser = null, freqData = null;
-  let micStream = null, micNode = null, sysStream = null, sysNode = null;
-  let audioEl = null, fileNode = null;
-
-  function initAudio() {
-    if (!actx) {
-      actx = new (window.AudioContext || window.webkitAudioContext)();
-      analyser = actx.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.72;
+  function ensureAudioContext() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.42;
       freqData = new Uint8Array(analyser.frequencyBinCount);
+      prevSpectrum = new Float32Array(analyser.frequencyBinCount);
     }
-    if (actx.state === 'suspended') actx.resume();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
   }
 
-  function resetBpmTracker() {
-    onsetTimes = [];
-    bpmLocked = false;
-  }
-
-  function disconnectOtherSources(keep) {
-    if (keep !== 'mic' && micStream) {
-      micStream.getTracks().forEach(t => t.stop()); micStream = null;
-      if (micNode) { try { micNode.disconnect(); } catch (_) {} micNode = null; }
+  function cleanupInput() {
+    if (sourceNode) {
+      try { sourceNode.disconnect(); } catch (_) {}
+      sourceNode = null;
     }
-    if (keep !== 'sys' && sysStream) {
-      sysStream.getTracks().forEach(t => t.stop()); sysStream = null;
-      if (sysNode) { try { sysNode.disconnect(); } catch (_) {} sysNode = null; }
+    if (micStream) {
+      micStream.getTracks().forEach(t => t.stop());
+      micStream = null;
     }
-    if (keep !== 'file' && audioEl) audioEl.pause();
-    resetBpmTracker();
+    if (audioEl) {
+      audioEl.pause();
+      audioEl.src = '';
+      audioEl = null;
+    }
+    document.getElementById('btn-mic').classList.remove('active');
+    document.getElementById('btn-play').style.display = 'none';
   }
 
-  function setAudioButtons(id, label) {
-    ['b-mic', 'b-file', 'b-sys', 'b-demo'].forEach(k => document.getElementById(k).classList.toggle('active', k === id));
-    document.getElementById('audio-stat').textContent = label;
+  // --- Vorab-Track-Analyse (Look-Ahead via decodeAudioData) ---
+  async function analyzeAudioFile(arrayBuffer, fileName) {
+    ensureAudioContext();
+    const wrap = document.getElementById('timeline-wrap');
+    const nameEl = document.getElementById('track-name');
+    wrap.style.display = 'block';
+    nameEl.textContent = `Analysiere "${fileName}" ...`;
+
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
+    trackDuration = audioBuffer.duration;
+    const sampleRate = audioBuffer.sampleRate;
+    const ch0 = audioBuffer.getChannelData(0);
+    const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
+
+    // Analyse in 100ms Fenstern
+    const hop = Math.floor(sampleRate * 0.1);
+    const frames = [];
+
+    let lpSub = 0, lpMid1 = 0, lpMid2 = 0, lpVoc1 = 0, lpVoc2 = 0;
+    const aSub = 1 - Math.exp(-2 * Math.PI * 115 / sampleRate);
+    const aMidLow = 1 - Math.exp(-2 * Math.PI * 300 / sampleRate);
+    const aMidHigh = 1 - Math.exp(-2 * Math.PI * 2200 / sampleRate);
+    const aVocLow = 1 - Math.exp(-2 * Math.PI * 1050 / sampleRate);
+    const aVocHigh = 1 - Math.exp(-2 * Math.PI * 3900 / sampleRate);
+
+    for (let i = 0; i + hop < ch0.length; i += hop) {
+      let subE = 0, midE = 0, vocE = 0, highE = 0, prevX = 0;
+      for (let j = 0; j < hop; j += 2) {
+        const x = 0.5 * (ch0[i + j] + ch1[i + j]);
+        lpSub += aSub * (x - lpSub);
+        lpMid1 += aMidLow * (x - lpMid1);
+        lpMid2 += aMidHigh * (x - lpMid2);
+        lpVoc1 += aVocLow * (x - lpVoc1);
+        lpVoc2 += aVocHigh * (x - lpVoc2);
+
+        const sub = lpSub;
+        const mid = lpMid2 - lpMid1;
+        const voc = lpVoc2 - lpVoc1;
+        const hi = x - prevX;
+        prevX = x;
+
+        subE += sub * sub;
+        midE += mid * mid;
+        vocE += voc * voc;
+        highE += hi * hi;
+      }
+      const n = hop / 2;
+      frames.push({
+        t: i / sampleRate,
+        sub: Math.sqrt(subE / n),
+        mid: Math.sqrt(midE / n),
+        voc: Math.sqrt(vocE / n),
+        hi: Math.sqrt(highE / n)
+      });
+    }
+
+    const sortedSub = frames.map(f => f.sub).sort((a, b) => a - b);
+    const medianSub = sortedSub[Math.floor(sortedSub.length * 0.55)] || 0.05;
+    const highSub = sortedSub[Math.floor(sortedSub.length * 0.8)] || 0.08;
+
+    const cues = [];
+    let currentPart = 'GROOVE';
+    let partStart = 0;
+
+    for (let i = 8; i < frames.length - 4; i++) {
+      let localSub = 0, localHi = 0, prevHi = 0;
+      for (let k = -4; k <= 3; k++) {
+        localSub += frames[i + k].sub;
+        localHi += frames[i + k].hi;
+        prevHi += frames[i + k - 4].hi;
+      }
+      localSub /= 8;
+      localHi /= 8;
+      prevHi /= 8;
+
+      const f = frames[i];
+      let nextPart = 'GROOVE';
+
+      if (localSub < medianSub * 0.44) {
+        if (localHi > prevHi * 1.16 && f.hi > f.sub * 1.55) {
+          nextPart = 'BUILD';
+        } else {
+          nextPart = 'CUT';
+        }
+      } else if (localSub >= highSub * 0.9 && (currentPart === 'CUT' || currentPart === 'BUILD')) {
+        nextPart = 'DROP';
+      } else if (currentPart === 'DROP' && localSub >= medianSub * 0.84) {
+        nextPart = 'DROP';
+      }
+
+      if (nextPart !== currentPart) {
+        if (f.t - partStart >= 1.2) {
+          cues.push({ time: partStart, endTime: f.t, type: currentPart });
+          partStart = f.t;
+          currentPart = nextPart;
+        }
+      }
+
+      const prevF = frames[i - 2];
+      if (f.voc > prevF.voc * 1.82 && f.voc > 0.055) {
+        const last = cues[cues.length - 1];
+        if (!last || last.type !== 'SHOUT' || f.t - last.time > 1.5) {
+          cues.push({ time: f.t, endTime: f.t + 0.45, type: 'SHOUT', point: true });
+        }
+      } else if (f.mid > prevF.mid * 1.72 && f.hi > prevF.hi * 1.48 && localSub < medianSub * 0.86) {
+        const last = cues[cues.length - 1];
+        if (!last || last.type !== 'FILL' || f.t - last.time > 1.5) {
+          cues.push({ time: f.t, endTime: f.t + 0.8, type: 'FILL', point: true });
+        }
+      }
+    }
+    cues.push({ time: partStart, endTime: trackDuration, type: currentPart });
+    trackCues = cues;
+    renderTimelineCues();
+    nameEl.textContent = `${fileName} (${cues.filter(c => c.type !== 'GROOVE').length} Cues erkannt)`;
   }
 
-  document.getElementById('b-mic').onclick = async () => {
-    try {
-      initAudio(); disconnectOtherSources('mic');
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micNode = actx.createMediaStreamSource(micStream);
-      micNode.connect(analyser);
-      st.srcMode = 'mic'; setAudioButtons('b-mic', 'Mikrofon');
-    } catch (e) { alert('Mikrofon nicht verfügbar'); }
-  };
+  function renderTimelineCues() {
+    const layer = document.getElementById('cue-layer');
+    layer.innerHTML = '';
+    if (!trackDuration) return;
 
-  document.getElementById('b-sys').onclick = async () => {
-    try {
-      initAudio(); disconnectOtherSources('sys');
-      sysStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-      const tracks = sysStream.getAudioTracks();
-      if (!tracks.length) { alert('Bitte beim Teilen "Audio teilen" anhaken!'); return; }
-      sysNode = actx.createMediaStreamSource(new MediaStream(tracks));
-      sysNode.connect(analyser);
-      st.srcMode = 'sys'; setAudioButtons('b-sys', 'Systemton');
-    } catch (e) {}
-  };
+    const colors = {
+      CUT: '#94a3b8',
+      BUILD: '#a855f7',
+      DROP: '#ef4444',
+      FILL: '#f59e0b',
+      SHOUT: '#ffffff'
+    };
 
-  document.getElementById('b-file').onclick = () => document.getElementById('f-in').click();
-  document.getElementById('f-in').onchange = e => {
+    for (const c of trackCues) {
+      if (c.type === 'GROOVE') continue;
+      const el = document.createElement('div');
+      const leftPct = (c.time / trackDuration) * 100;
+      if (c.point) {
+        el.className = 'cue-marker';
+        el.style.left = `${leftPct}%`;
+        el.style.background = colors[c.type] || '#fff';
+      } else {
+        const widthPct = Math.max(0.5, ((c.endTime - c.time) / trackDuration) * 100);
+        el.className = 'cue-seg';
+        el.style.left = `${leftPct}%`;
+        el.style.width = `${widthPct}%`;
+        el.style.background = colors[c.type] || '#38bdf8';
+      }
+      layer.appendChild(el);
+    }
+  }
+
+  // --- Datei- & Mikrofon-Handler ---
+  document.getElementById('audio-file').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    initAudio(); disconnectOtherSources('file');
-    if (!audioEl) {
-      audioEl = new Audio();
-      audioEl.crossOrigin = 'anonymous';
-      fileNode = actx.createMediaElementSource(audioEl);
-      fileNode.connect(analyser);
-      analyser.connect(actx.destination);
+    cleanupInput();
+    ensureAudioContext();
+
+    const arrayBuffer = await file.arrayBuffer();
+    analyzeAudioFile(arrayBuffer, file.name);
+
+    const url = URL.createObjectURL(file);
+    audioEl = new Audio(url);
+    audioEl.crossOrigin = 'anonymous';
+    sourceNode = audioCtx.createMediaElementSource(audioEl);
+    sourceNode.connect(analyser);
+    analyser.connect(audioCtx.destination);
+
+    await audioEl.play();
+    isPlaying = true;
+    const playBtn = document.getElementById('btn-play');
+    playBtn.style.display = 'inline-block';
+    playBtn.textContent = 'Pause';
+  });
+
+  document.getElementById('btn-play').addEventListener('click', () => {
+    if (!audioEl) return;
+    if (audioEl.paused) {
+      audioEl.play();
+      isPlaying = true;
+      document.getElementById('btn-play').textContent = 'Pause';
+    } else {
+      audioEl.pause();
+      isPlaying = false;
+      document.getElementById('btn-play').textContent = 'Play';
     }
-    audioEl.src = URL.createObjectURL(file);
-    audioEl.play();
-    st.srcMode = 'file'; setAudioButtons('b-file', file.name.slice(0, 14));
-    e.target.value = '';
-  };
+  });
 
-  document.getElementById('b-demo').onclick = () => {
-    disconnectOtherSources('demo'); st.srcMode = 'demo'; setAudioButtons('b-demo', 'Demo');
-  };
+  document.getElementById('timeline-bar').addEventListener('click', (e) => {
+    if (!audioEl || !trackDuration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audioEl.currentTime = ratio * trackDuration;
+  });
 
-  // --- ECHTZEIT AUTO-BPM TRACKER (AUTOKORRELATION / INTER-ONSET HISTOGRAMM) ---
-  let beatPhase = 0;
-  let beatCount = 0;
-  let onsetTimes = [];
-  let bpmLocked = false;
-  let lastOnsetMs = 0;
-  let fluxAvg = 0;
-  let prevSpectrum = null;
+  document.getElementById('btn-mic').addEventListener('click', async () => {
+    cleanupInput();
+    ensureAudioContext();
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      sourceNode = audioCtx.createMediaStreamSource(micStream);
+      sourceNode.connect(analyser);
+      isPlaying = true;
+      document.getElementById('btn-mic').classList.add('active');
+      document.getElementById('timeline-wrap').style.display = 'none';
+      trackCues = [];
+    } catch (err) {
+      alert('Mikrofonzugriff fehlgeschlagen: ' + err.message);
+    }
+  });
 
-  let smoothBass = 0, smoothMid = 0;
-  let longEnergy = 0.25, shortEnergy = 0.25;
-  let songPart = 'GROOVE', dropFlashTimer = 0;
+  // --- Echtzeit Audio-Analyse & Musical Peak Detection ---
+  function updateAudioAnalysis(now, dt) {
+    if (!analyser || !isPlaying) {
+      // Demo-Takt im Leerlauf
+      const beatDur = 60 / state.bpm;
+      if (now - state.lastBeatTime >= beatDur) {
+        state.lastBeatTime = now;
+        state.beatIndex = (state.beatIndex + 1) % 4;
+        if (state.beatIndex === 0) state.barIndex = (state.barIndex + 1) % 4;
+        updateBeatDots();
+      }
+      state.phase = ((now - state.lastBeatTime) / beatDur) % 1;
+      state.phrasePhase = ((state.barIndex + state.beatIndex / 4 + state.phase / 4) / 4) % 1;
+      return;
+    }
 
-  const beatBoxes = document.querySelectorAll('#beat-boxes .bbox');
+    analyser.getByteFrequencyData(freqData);
+    const nyquist = audioCtx.sampleRate / 2;
+    const binHz = nyquist / freqData.length;
 
-  function detectLiveBpm(nowMs) {
-    if (onsetTimes.length < 4) return;
-    // Berechnet paarweise Abstände zwischen allen letzten Onsets (robust gegen Synkopen & Offbeats!)
-    const candidates = {};
-    for (let i = 0; i < onsetTimes.length; i++) {
-      for (let j = i + 1; j < onsetTimes.length; j++) {
-        let dtMs = onsetTimes[j] - onsetTimes[i];
-        if (dtMs < 250 || dtMs > 2500) continue;
-        let bpm = 60000 / dtMs;
-        // Auf eingestellten BPM-Bereich falten (z. B. Halftime/Doubletime korrigieren)
-        while (bpm < st.bpmMin) bpm *= 2;
-        while (bpm > st.bpmMax) bpm /= 2;
-        const bin = Math.round(bpm);
-        // Häufigkeits-Voting mit 1-BPM-Toleranz
-        candidates[bin] = (candidates[bin] || 0) + 2;
-        candidates[bin - 1] = (candidates[bin - 1] || 0) + 1;
-        candidates[bin + 1] = (candidates[bin + 1] || 0) + 1;
+    let subSum = 0, subCnt = 0;
+    let midSum = 0, midCnt = 0;
+    let vocSum = 0, vocCnt = 0;
+    let highSum = 0, highCnt = 0;
+    let weightedFreq = 0, totalMag = 0;
+    let flux = 0;
+
+    for (let i = 1; i < freqData.length; i++) {
+      const hz = i * binHz;
+      const mag = freqData[i] / 255;
+      const diff = mag - prevSpectrum[i];
+      if (diff > 0) flux += diff;
+      prevSpectrum[i] = mag;
+
+      weightedFreq += hz * mag;
+      totalMag += mag;
+
+      if (hz >= 28 && hz <= 115) { subSum += mag; subCnt++; }
+      else if (hz > 250 && hz <= 1800) { midSum += mag; midCnt++; }
+      if (hz >= 1000 && hz <= 4000) { vocSum += mag; vocCnt++; }
+      if (hz > 4000 && hz <= 12000) { highSum += mag; highCnt++; }
+    }
+
+    state.subBass = subCnt ? subSum / subCnt : 0;
+    state.lowMid = midCnt ? midSum / midCnt : 0;
+    state.vocalPresence = vocCnt ? vocSum / vocCnt : 0;
+    state.highAir = highCnt ? highSum / highCnt : 0;
+    state.centroid = totalMag > 0.01 ? Math.min(1, (weightedFreq / totalMag) / 4500) : 0;
+
+    // 4-Takt gleitende Durchschnitte (~8 Sekunden Zeitkonstante)
+    const bar4Dur = (60 / state.bpm) * 16;
+    const alpha4 = Math.min(0.08, dt / Math.max(2, bar4Dur));
+    if (state.subBass > 0.04) {
+      state.avgSubBass += alpha4 * (state.subBass - state.avgSubBass);
+    }
+    state.avgMid += alpha4 * (state.lowMid - state.avgMid);
+    state.avgVocal += alpha4 * (state.vocalPresence - state.avgVocal);
+
+    const prevCentroid = state.avgCentroid;
+    state.avgCentroid += Math.min(0.15, dt * 0.7) * (state.centroid - state.avgCentroid);
+    state.centroidTrend = (state.avgCentroid - prevCentroid) / Math.max(0.001, dt);
+
+    // Spectral Flux Onset & Auto-BPM
+    state.fluxHistory.push(flux);
+    if (state.fluxHistory.length > 36) state.fluxHistory.shift();
+    const meanFlux = state.fluxHistory.reduce((a, b) => a + b, 0) / state.fluxHistory.length;
+    const threshold = meanFlux * 1.48 + 0.35;
+
+    const isOnset = flux > threshold && (now - state.lastOnsetTime) > 0.07;
+    if (isOnset) {
+      const interval = now - state.lastOnsetTime;
+      state.lastOnsetTime = now;
+
+      // BPM-Schätzung über Viertel-Intervalle (90–165 BPM)
+      if (interval >= 0.36 && interval <= 0.68) {
+        state.onsetIntervals.push(interval);
+        if (state.onsetIntervals.length > 24) state.onsetIntervals.shift();
+        const sorted = [...state.onsetIntervals].sort((a, b) => a - b);
+        const median = sorted[Math.floor(sorted.length / 2)];
+        const estBpm = Math.round(60 / median);
+        if (estBpm >= 90 && estBpm <= 165) {
+          state.bpm = Math.round(state.bpm * 0.8 + estBpm * 0.2);
+          document.getElementById('bpm-val').textContent = `${state.bpm} BPM`;
+        }
+      }
+
+      // Schnelle Mitten-Schläge zählen -> FILL / SNARE-ROLL Erkennung (16tel / 32tel)
+      if (state.lowMid > state.avgMid * 1.25 && interval <= 0.22) {
+        state.snareHits.push(now);
       }
     }
 
-    let bestBpm = st.bpm, bestScore = 0;
-    for (const [bStr, score] of Object.entries(candidates)) {
-      if (score > bestScore) { bestScore = score; bestBpm = Number(bStr); }
+    // Alte Snare-Hits aus dem 0.6s Fenster entfernen
+    state.snareHits = state.snareHits.filter(t => now - t <= 0.6);
+
+    // Beat-, 16tel- und 4-Takt-Clock
+    const beatDur = 60 / state.bpm;
+    const sixteenthDur = beatDur / 4;
+
+    if (now - state.last16thTime >= sixteenthDur) {
+      state.last16thTime = now;
+      state.sixteenthIndex = (state.sixteenthIndex + 1) % 16;
     }
 
-    if (bestScore >= 5) {
-      bpmLocked = true;
-      // Wenn neuer Wert nahe am aktuellen ist -> fein nachführen, bei Songwechsel -> direkt springen!
-      if (Math.abs(bestBpm - st.bpm) <= 3) {
-        st.bpm = Math.round(st.bpm * 0.65 + bestBpm * 0.35);
-      } else if (bestScore >= 9) {
-        st.bpm = bestBpm;
+    let beatTriggered = false;
+    if (now - state.lastBeatTime >= beatDur || (isOnset && state.subBass > state.avgSubBass * 1.15 && (now - state.lastBeatTime) > beatDur * 0.72)) {
+      state.lastBeatTime = now;
+      state.beatIndex = (state.beatIndex + 1) % 4;
+      if (state.beatIndex === 0) {
+        state.barIndex = (state.barIndex + 1) % 4;
       }
+      beatTriggered = true;
+      updateBeatDots();
+    }
+
+    state.phase = Math.min(1, (now - state.lastBeatTime) / beatDur);
+    state.phrasePhase = ((state.barIndex + state.beatIndex / 4 + state.phase / 4) / 4) % 1;
+
+    // --- Look-Ahead Cue-Abgleich (falls Datei geladen) ---
+    let lookAheadCue = null;
+    if (audioEl && trackCues.length) {
+      const t = audioEl.currentTime;
+      document.getElementById('track-time').textContent = `${formatTime(t)} / ${formatTime(trackDuration)}`;
+      document.getElementById('timeline-progress').style.width = `${(t / trackDuration) * 100}%`;
+
+      for (const c of trackCues) {
+        if (t >= c.time && t <= c.endTime) {
+          lookAheadCue = c.type;
+          break;
+        }
+      }
+      const upcoming = trackCues.find(c => c.time > t && c.type !== 'GROOVE');
+      document.getElementById('next-cue').textContent = upcoming
+        ? `Nächster Cue: ${upcoming.type} in ${(upcoming.time - t).toFixed(1)}s`
+        : 'Track-Ende naht';
+    }
+
+    // --- Echtzeit-Erkennung musikalischer Spitzen ---
+    state.fillTimer = Math.max(0, state.fillTimer - dt);
+    state.shoutTimer = Math.max(0, state.shoutTimer - dt);
+    state.dropFlashTimer = Math.max(0, state.dropFlashTimer - dt);
+    state.cutHoldTimer = Math.max(0, state.cutHoldTimer - dt);
+
+    const subDropped = state.subBass < state.avgSubBass * 0.45 && state.avgSubBass > 0.08;
+    const subReturnedStrong = state.subBass >= state.avgSubBass * 1.05 && state.subBass > 0.14;
+
+    // 1. CUT & BUILD-UP
+    if (lookAheadCue === 'CUT' || lookAheadCue === 'BUILD') {
+      state.basePart = lookAheadCue;
+      state.cutHoldTimer = 0.4;
+    } else if (subDropped) {
+      state.cutHoldTimer = 0.5;
+      if (state.centroidTrend > 0.035 || state.highAir > state.subBass * 1.4) {
+        state.basePart = 'BUILD';
+      } else {
+        state.basePart = 'CUT';
+      }
+    } else if (state.cutHoldTimer <= 0) {
+      // 2. ECHTER DROP auf Schlag 1 nach Cut/Build-Up
+      if ((state.basePart === 'CUT' || state.basePart === 'BUILD') && subReturnedStrong && (beatTriggered && state.beatIndex === 0 || lookAheadCue === 'DROP')) {
+        state.basePart = 'DROP';
+        state.dropFlashTimer = 0.65;
+      } else if (lookAheadCue === 'DROP') {
+        state.basePart = 'DROP';
+      } else if (state.basePart === 'DROP' && state.subBass < state.avgSubBass * 0.75) {
+        state.basePart = 'GROOVE';
+      } else if (state.basePart !== 'DROP') {
+        state.basePart = 'GROOVE';
+      }
+    }
+
+    // 3. FILL / SNARE-ROLL (mind. 4 schnelle 16tel/32tel Schläge in 0.6s oder Look-Ahead)
+    if (state.snareHits.length >= 4 || lookAheadCue === 'FILL') {
+      state.fillTimer = 0.45;
+    }
+
+    // 4. SHOUT / VOCAL-STAB (plötzliche Präsenz-Spitze bei 1-4 kHz)
+    if ((state.vocalPresence > state.avgVocal * 1.75 && state.vocalPresence > 0.24) || lookAheadCue === 'SHOUT') {
+      state.shoutTimer = 0.28;
+    }
+
+    // Priorisierung für aktiven Modus
+    let activeMode = state.basePart;
+    if (state.dropFlashTimer > 0) activeMode = 'DROP';
+    else if (state.shoutTimer > 0) activeMode = 'SHOUT';
+    else if (state.fillTimer > 0) activeMode = 'FILL';
+
+    if (activeMode !== state.mode) {
+      state.mode = activeMode;
+      const badge = document.getElementById('state-badge');
+      badge.textContent = activeMode;
+      badge.className = `badge ${activeMode}`;
     }
   }
 
-  function updateClockAndAudio(dt, nowMs) {
-    let rawBass = 0, rawMid = 0, onsetDetected = false;
-
-    if (st.srcMode === 'demo' || !analyser) {
-      const cycle = ((nowMs * 0.000075) % 1);
-      let mult = 1.0;
-      if (cycle < 0.12) mult = 0.08;
-      else if (cycle < 0.30) mult = 0.42;
-      else if (cycle < 0.45) mult = 0.85;
-      else if (cycle < 0.75) mult = 1.25;
-      else mult = 0.95;
-
-      const demoTargetBpm = 126;
-      const demoPhase = ((nowMs / 1000) * (demoTargetBpm / 60)) % 1;
-      const kick = (cycle >= 0.12 && cycle < 0.30) ? 0.1 : Math.pow(Math.max(0, 1 - demoPhase * 3.5), 2.5);
-      rawBass = kick * mult * st.masterGain;
-      rawMid  = (0.4 + Math.sin(nowMs * 0.003) * 0.25) * mult * st.masterGain;
-
-      if (kick > 0.75 && (nowMs - lastOnsetMs) > 320) {
-        onsetDetected = true;
-      }
-    } else {
-      analyser.getByteFrequencyData(freqData);
-      if (!prevSpectrum) prevSpectrum = new Float32Array(freqData.length);
-
-      const binHz = (actx.sampleRate / 2) / freqData.length;
-      const bEnd = Math.max(2, Math.floor(140 / binHz));
-      const mEnd = Math.max(bEnd + 2, Math.floor(1500 / binHz));
-
-      let bSum = 0, mSum = 0, bassFlux = 0;
-      for (let i = 1; i <= bEnd; i++) {
-        const v = freqData[i] / 255;
-        bSum += v;
-        const diff = v - prevSpectrum[i];
-        if (diff > 0) bassFlux += diff; // Spektraler Fluss im Bass/Kick-Bereich!
-        prevSpectrum[i] = v;
-      }
-      for (let i = bEnd + 1; i <= mEnd; i++) {
-        const v = freqData[i] / 255;
-        mSum += v;
-        prevSpectrum[i] = v;
-      }
-
-      rawBass = (bSum / bEnd) * st.masterGain;
-      rawMid  = (mSum / (mEnd - bEnd)) * st.masterGain;
-
-      // Adaptiver Onset-Detektor (erkennt Kicks bei jeder Lautstärke!)
-      fluxAvg = fluxAvg * 0.90 + bassFlux * 0.10;
-      if (rawBass > st.gate && bassFlux > fluxAvg * 1.65 && bassFlux > 0.18 && (nowMs - lastOnsetMs) > 260) {
-        onsetDetected = true;
-      }
+  function updateBeatDots() {
+    for (let i = 0; i < 4; i++) {
+      document.getElementById(`d${i}`).classList.toggle('on', i === state.beatIndex);
     }
-
-    if (onsetDetected) {
-      lastOnsetMs = nowMs;
-      onsetTimes.push(nowMs);
-      // Nur die letzten 6 Sekunden behalten, damit Tempo-Wechsel sofort erkannt werden
-      while (onsetTimes.length > 0 && (nowMs - onsetTimes[0]) > 6000) {
-        onsetTimes.shift();
-      }
-      detectLiveBpm(nowMs);
-
-      // Phase-Lock: Zieht den Takt-Impuls exakt auf den Kick-Anschlag
-      if (beatPhase > 0.70) {
-        beatPhase = 0;
-        beatCount++;
-      } else if (beatPhase < 0.30) {
-        beatPhase = 0;
-      }
-    }
-
-    const gatedBass = rawBass > st.gate ? Math.min(1.5, (rawBass - st.gate) / (1 - st.gate)) : 0;
-    const gatedMid  = rawMid  > st.gate ? Math.min(1.5, (rawMid  - st.gate) / (1 - st.gate)) : 0;
-
-    smoothBass = gatedBass > smoothBass ? gatedBass : smoothBass * 0.84;
-    smoothMid  = gatedMid  > smoothMid  ? gatedMid  : smoothMid  * 0.88;
-
-    // Beat-Clock läuft mit den live getrackten BPM
-    beatPhase += dt * (st.bpm / 60);
-    if (beatPhase >= 1.0) {
-      beatPhase -= 1.0;
-      beatCount++;
-    }
-
-    const beatInBar = beatCount % 4;
-    const barInPhrase = Math.floor(beatCount / 4) % 8;
-
-    // Songpart-Erkennung
-    const energy = smoothBass * 0.6 + smoothMid * 0.4;
-    const prevPart = songPart;
-    if (energy < 0.03) {
-      songPart = 'IDLE';
-      bpmLocked = false;
-    } else {
-      shortEnergy = shortEnergy * 0.95 + energy * 0.05;
-      longEnergy  = longEnergy  * 0.993 + energy * 0.007;
-
-      if (smoothBass < 0.15 && smoothMid > 0.20) songPart = 'BREAK';
-      else if (shortEnergy > longEnergy * 1.28 && smoothBass > 0.45) songPart = 'DROP';
-      else if (shortEnergy > longEnergy * 1.08) songPart = 'BUILD';
-      else songPart = 'GROOVE';
-    }
-
-    if (prevPart !== 'DROP' && songPart === 'DROP' && st.dropBlinder) dropFlashTimer = 10;
-    if (dropFlashTimer > 0) dropFlashTimer--;
-
-    // HUD aktualisieren
-    document.getElementById('bpm-lbl').textContent = st.bpm + ' BPM';
-    const lockLbl = document.getElementById('lock-lbl');
-    lockLbl.textContent = bpmLocked ? '● LOCKED' : '○ TRACKING';
-    lockLbl.style.color = bpmLocked ? '#3dffc8' : '#ffb703';
-
-    beatBoxes.forEach((b, idx) => {
-      const active = (songPart !== 'IDLE') && (idx === beatInBar);
-      b.classList.toggle('on', active);
-      b.classList.toggle('one', active && idx === 0);
-    });
-    document.getElementById('bar-lbl').textContent = `${barInPhrase + 1} / 8`;
-
-    const badge = document.getElementById('part-badge');
-    badge.textContent = songPart;
-    if (songPart === 'IDLE') { badge.style.background = 'rgba(255,255,255,0.08)'; badge.style.color = '#8e8ca8'; }
-    else if (songPart === 'DROP') { badge.style.background = 'rgba(255,43,208,0.28)'; badge.style.color = '#ff2bd0'; }
-    else if (songPart === 'BREAK') { badge.style.background = 'rgba(61,255,200,0.22)'; badge.style.color = '#3dffc8'; }
-    else { badge.style.background = 'rgba(255,255,255,0.14)'; badge.style.color = '#f2f1fa'; }
-
-    return { beatInBar, barInPhrase };
+    document.getElementById('bar-val').textContent = `Takt ${state.barIndex + 1}/4`;
   }
 
-  // --- EINGEBAUTE 3D-BÜHNEN-ENGINE ---
-  const canvas = document.getElementById('stage-canvas');
-  const ctx = canvas.getContext('2d');
-  let W = 0, H = 0;
+  // --- Native 3D-Bühne (8 Traverse-Heads, 8 Boden-Heads, 6 Strobe-Bars) ---
+  let autoCam = true;
+  let camYaw = 0;
+  let camPitch = 0.16;
+  let dragging = false, lastX = 0, lastY = 0;
+
+  document.getElementById('btn-cam').addEventListener('click', (e) => {
+    autoCam = !autoCam;
+    e.target.textContent = autoCam ? 'Kamera: Auto' : 'Kamera: Frei';
+  });
+
+  canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+  window.addEventListener('pointerup', () => dragging = false);
+  window.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    autoCam = false;
+    document.getElementById('btn-cam').textContent = 'Kamera: Frei';
+    camYaw += (e.clientX - lastX) * 0.006;
+    camPitch = Math.max(-0.2, Math.min(0.65, camPitch + (e.clientY - lastY) * 0.005));
+    lastX = e.clientX; lastY = e.clientY;
+  });
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = window.innerWidth; H = window.innerHeight;
-    canvas.width = W * dpr; canvas.height = H * dpr;
+    canvas.width = window.innerWidth * dpr;
+    canvas.height = window.innerHeight * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  const cam = { yaw: 0, pitch: 0.22, dist: 16.5, dragging: false, lastX: 0, lastY: 0 };
-  canvas.addEventListener('pointerdown', e => {
-    cam.dragging = true; cam.lastX = e.clientX; cam.lastY = e.clientY;
-    st.autoCam = false; document.getElementById('btn-cam-auto').classList.remove('fx-on');
-  });
-  window.addEventListener('pointermove', e => {
-    if (!cam.dragging) return;
-    cam.yaw -= (e.clientX - cam.lastX) * 0.006;
-    cam.pitch = Math.max(-0.15, Math.min(0.85, cam.pitch + (e.clientY - cam.lastY) * 0.005));
-    cam.lastX = e.clientX; cam.lastY = e.clientY;
-  });
-  window.addEventListener('pointerup', () => cam.dragging = false);
-  canvas.addEventListener('wheel', e => {
-    cam.dist = Math.max(8, Math.min(28, cam.dist + e.deltaY * 0.01));
-  }, { passive: true });
+  function project3D(x, y, z, w, h) {
+    // Kamera um Bühnenmitte (0, 2.2, 0) rotieren
+    const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
+    const rx = x * cy - z * sy;
+    const rz0 = x * sy + z * cy;
 
-  function project(x, y, z) {
-    const tx = x, ty = y - 3.2, tz = z;
-    const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
-    const rx = tx * cosY - tz * sinY, rz1 = tx * sinY + tz * cosY;
-    const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch);
-    const ry = ty * cosP - rz1 * sinP, rz = ty * sinP + rz1 * cosP + cam.dist;
+    const ty = y - 2.2;
+    const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+    const ry = ty * cp - rz0 * sp;
+    const rz = ty * sp + rz0 * cp + 15.5;
+
     if (rz <= 0.5) return null;
-    const fov = Math.min(W, H) * 0.92;
-    return { x: W / 2 + (rx / rz) * fov, y: H * 0.44 - (ry / rz) * fov, scale: fov / rz };
+    const fov = Math.min(w, h) * 0.85;
+    return {
+      x: w * 0.5 + (rx / rz) * fov,
+      y: h * 0.52 - (ry / rz) * fov,
+      scale: fov / rz,
+      z: rz
+    };
   }
 
-  function hexToRgba(hex, alpha) {
-    const n = parseInt(hex.slice(1), 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-  }
+  // Fixtures initialisieren: 8 Traverse-Heads, 8 Boden-Heads, 6 Strobe-Bars
+  const topHeads = Array.from({ length: 8 }, (_, i) => ({
+    id: i,
+    x: -6.3 + i * 1.8,
+    y: 5.4,
+    z: -1.8,
+    pan: 0,
+    tilt: 0.35,
+    dimmer: 0,
+    color: palette.colA
+  }));
 
-  const heads = [];
-  for (let i = 0; i < 8; i++) {
-    const nx = (i / 7) * 2 - 1;
-    heads.push({ x: nx * 6.4, y: 7.0, z: -2.2, isFloor: false, index: i, normX: nx, curDim: 0.25, curPan: nx * 0.35, curTilt: 0.3 });
-    heads.push({ x: nx * 6.0, y: 0.1, z:  2.4, isFloor: true,  index: i, normX: nx, curDim: 0.25, curPan: nx * 0.35, curTilt: 0.3 });
-  }
+  const floorHeads = Array.from({ length: 8 }, (_, i) => ({
+    id: i,
+    x: -6.3 + i * 1.8,
+    y: 0.25,
+    z: 1.6,
+    pan: 0,
+    tilt: -0.45,
+    dimmer: 0,
+    color: palette.colB
+  }));
 
-  function getBeatPatternValue(idx, beatInBar) {
-    if (songPart === 'IDLE') return 0;
+  const strobeBars = Array.from({ length: 6 }, (_, i) => ({
+    id: i,
+    x: -5.0 + i * 2.0,
+    y: i % 2 === 0 ? 5.25 : 2.9,
+    z: -2.6,
+    dimmer: 0
+  }));
 
-    const activeChase = st.chaserMode === 'auto'
-      ? (songPart === 'BREAK' ? 'lr' : songPart === 'BUILD' ? 'inout' : songPart === 'DROP' ? 'alt' : 'center')
-      : st.chaserMode;
+  // --- Lichtpult-Logik (v0.7.0: Pan/Tilt über 4 Takte entkoppelt + Peak-States) ---
+  function updateFixtures(now, dt) {
+    const p4 = state.phrasePhase * Math.PI * 2; // ruhige 4-Takt-Bewegung
+    const beatPulse = Math.pow(1 - state.phase, 2.2);
 
-    const pair = idx < 4 ? idx : 7 - idx;
+    // 1. Pan & Tilt ruhig über 4 Takte je nach Songpart (komplett entkoppelt vom Beat!)
+    topHeads.forEach((h, i) => {
+      const sym = (i - 3.5) / 3.5; // -1 .. +1
+      let targetPan = 0;
+      let targetTilt = 0.35;
 
-    if (activeChase === 'inout')  return pair === beatInBar ? 1.0 : 0.0;
-    if (activeChase === 'center') return pair === (3 - beatInBar) ? 1.0 : 0.0;
-    if (activeChase === 'lr')     return Math.floor(idx / 2) === beatInBar ? 1.0 : 0.0;
-    if (activeChase === 'alt')    return (idx % 2) === (beatInBar % 2) ? 1.0 : 0.0;
-    return 0.5;
-  }
+      if (state.basePart === 'CUT') {
+        // CUT: ruhiger Blick nach oben / leicht gekreuzt
+        targetPan = sym * 0.22 + Math.sin(p4) * 0.08;
+        targetTilt = -0.35; // nach oben gerichtet
+      } else if (state.basePart === 'BUILD') {
+        // BUILD-UP: langsame Bündelung zur Mitte
+        targetPan = -sym * 0.32 * (0.5 + 0.5 * Math.cos(p4));
+        targetTilt = 0.1 + 0.25 * Math.sin(p4 * 0.5);
+      } else if (state.basePart === 'DROP') {
+        // DROP: weiter Fächer über 4 Takte
+        targetPan = sym * 0.55 + Math.sin(p4) * 0.25;
+        targetTilt = 0.42 + Math.cos(p4) * 0.22;
+      } else {
+        // GROOVE: sanfte Welle über 4 Takte
+        targetPan = Math.sin(p4 + i * 0.45) * 0.38;
+        targetTilt = 0.35 + Math.cos(p4 + sym) * 0.18;
+      }
 
-  let simT = 0, lastT = performance.now(), frames = 0, movePhase = 0;
+      h.pan += Math.min(1, dt * 1.6) * (targetPan - h.pan);
+      h.tilt += Math.min(1, dt * 1.6) * (targetTilt - h.tilt);
+    });
 
-  function render(now) {
-    requestAnimationFrame(render);
-    const dt = Math.min(0.05, (now - lastT) / 1000);
-    lastT = now;
-    simT += dt;
-    frames++;
+    floorHeads.forEach((h, i) => {
+      const sym = (i - 3.5) / 3.5;
+      let targetPan = -Math.sin(p4 + i * 0.45) * 0.35;
+      let targetTilt = state.basePart === 'DROP'
+        ? -0.55 + Math.sin(p4) * 0.2
+        : -0.4 + Math.cos(p4 + sym) * 0.16;
 
-    const { beatInBar } = updateClockAndAudio(dt, now);
+      h.pan += Math.min(1, dt * 1.6) * (targetPan - h.pan);
+      h.tilt += Math.min(1, dt * 1.6) * (targetTilt - h.tilt);
+    });
 
-    if (st.autoCam) {
-      cam.yaw = Math.sin(simT * 0.14) * 0.38;
-      cam.pitch = 0.22 + Math.sin(simT * 0.20) * 0.07;
-      cam.dist = 16.5 + Math.cos(simT * 0.12) * 1.2;
+    // 2. Dimmer & Farben je nach aktivem Modus
+    strobeBars.forEach(s => { s.dimmer *= 0.65; });
+
+    if (state.mode === 'CUT') {
+      // CUT: Boden aus, oben nur 2 weiße/ruhige Spots (Index 2 & 5), Tilt nach oben
+      floorHeads.forEach(h => { h.dimmer += dt * 4 * (0 - h.dimmer); });
+      topHeads.forEach((h, i) => {
+        const isTwoSpot = (i === 2 || i === 5);
+        const target = isTwoSpot ? 0.85 : 0.0;
+        h.dimmer += Math.min(1, dt * 5) * (target - h.dimmer);
+        h.color = palette.white;
+      });
+    } else if (state.mode === 'FILL') {
+      // FILL / SNARE-ROLL: schneller 16tel-Chaser über alle Heads
+      const stepTop = state.sixteenthIndex % 8;
+      const stepFloor = (7 - (state.sixteenthIndex % 8));
+      topHeads.forEach((h, i) => {
+        h.dimmer = (i === stepTop || i === (stepTop + 4) % 8) ? 1.0 : 0.08;
+        h.color = (i % 2 === 0) ? palette.colA : palette.colB;
+      });
+      floorHeads.forEach((h, i) => {
+        h.dimmer = (i === stepFloor || i === (stepFloor + 4) % 8) ? 1.0 : 0.08;
+        h.color = (i % 2 === 0) ? palette.colB : palette.colA;
+      });
+      strobeBars[state.sixteenthIndex % 6].dimmer = 0.7;
+    } else if (state.mode === 'SHOUT') {
+      // SHOUT / VOCAL-STAB: gezielte weiße Blinder-/Spot-Akzente
+      topHeads.forEach((h, i) => {
+        const accent = (i === 1 || i === 3 || i === 4 || i === 6);
+        h.dimmer = accent ? 1.0 : 0.15;
+        h.color = accent ? palette.white : palette.colA;
+      });
+      floorHeads.forEach((h, i) => {
+        h.dimmer = (i === 3 || i === 4) ? 0.95 : 0.05;
+        h.color = palette.white;
+      });
+      strobeBars.forEach((s, i) => { if (i === 2 || i === 3) s.dimmer = 1.0; });
+    } else if (state.mode === 'BUILD') {
+      // BUILD-UP: steigende Intensität & Strobe-Beschleunigung
+      const speed = 6 + state.centroid * 18;
+      const pulse = 0.5 + 0.5 * Math.sin(now * speed);
+      topHeads.forEach((h, i) => {
+        h.dimmer = 0.35 + 0.65 * pulse;
+        h.color = (i < 4) ? palette.colA : palette.colB;
+      });
+      floorHeads.forEach((h, i) => {
+        h.dimmer = 0.25 + 0.65 * (1 - pulse);
+        h.color = (i < 4) ? palette.colB : palette.colA;
+      });
+      if (pulse > 0.82) {
+        strobeBars[Math.floor(now * 20) % 6].dimmer = 0.85;
+      }
+    } else if (state.mode === 'DROP') {
+      // ECHTER DROP: voller Impact + weißer Drop-Flash auf Schlag 1
+      const isFlash = state.dropFlashTimer > 0.35;
+      topHeads.forEach((h, i) => {
+        const chase = ((i + state.beatIndex) % 2 === 0);
+        h.dimmer = isFlash ? 1.0 : (chase ? 0.55 + 0.45 * beatPulse : 0.35);
+        h.color = isFlash ? palette.white : (i % 2 === 0 ? palette.colA : palette.colB);
+      });
+      floorHeads.forEach((h, i) => {
+        const chase = ((i + state.beatIndex + 1) % 2 === 0);
+        h.dimmer = isFlash ? 1.0 : (chase ? 0.6 + 0.4 * beatPulse : 0.35);
+        h.color = isFlash ? palette.white : (i % 2 === 0 ? palette.colB : palette.colA);
+      });
+      if (isFlash || (beatPulse > 0.72 && state.beatIndex % 2 === 0)) {
+        strobeBars.forEach(s => { s.dimmer = 1.0; });
+      }
+    } else {
+      // GROOVE: sauberer 4/4-Takt-Chaser im 2-Farben-System
+      topHeads.forEach((h, i) => {
+        const active = ((i + state.beatIndex) % 2 === 0);
+        h.dimmer = active ? (0.45 + 0.55 * beatPulse) : 0.14;
+        h.color = (i % 2 === 0) ? palette.colA : palette.colB;
+      });
+      floorHeads.forEach((h, i) => {
+        const active = ((i + state.beatIndex + 1) % 2 === 0);
+        h.dimmer = active ? (0.4 + 0.55 * beatPulse) : 0.12;
+        h.color = (i % 2 === 0) ? palette.colB : palette.colA;
+      });
     }
+  }
 
-    const isBlinder = st.blinder || dropFlashTimer > 0;
-    const isStrobeOn = st.manualStrobe && (frames % 3 === 0);
+  // --- 3D-Bühne & Volumetric Beams zeichnen ---
+  function drawBeam(head, isFloor, w, h) {
+    if (head.dimmer <= 0.02) return;
+    const origin = project3D(head.x, head.y, head.z, w, h);
+    if (!origin) return;
 
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#060414';
-    ctx.fillRect(0, 0, W, H);
+    const len = 11.5;
+    const dirY = isFloor ? Math.cos(head.tilt) : -Math.cos(head.tilt);
+    const horiz = Math.sin(head.tilt);
+    const endX = head.x + Math.sin(head.pan) * len;
+    const endY = head.y + dirY * len;
+    const endZ = head.z + Math.cos(head.pan) * len * (isFloor ? -0.45 : 0.55) + horiz * 2.5;
 
+    const target = project3D(endX, endY, endZ, w, h);
+    if (!target) return;
+
+    const rgb = hexToRgb(head.color);
+    const alpha = Math.min(0.68, head.dimmer * 0.55);
+    const spread = Math.max(22, target.scale * 1.15);
+
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+
+    const grad = ctx.createLinearGradient(origin.x, origin.y, target.x, target.y);
+    grad.addColorStop(0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`);
+    grad.addColorStop(0.55, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha * 0.42})`);
+    grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(origin.x - nx * 4, origin.y - ny * 4);
+    ctx.lineTo(origin.x + nx * 4, origin.y + ny * 4);
+    ctx.lineTo(target.x + nx * spread, target.y + ny * spread);
+    ctx.lineTo(target.x - nx * spread, target.y - ny * spread);
+    ctx.closePath();
+    ctx.fill();
+
+    // Linsen-Glow
+    ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, head.dimmer * 0.95)})`;
+    ctx.beginPath();
+    ctx.arc(origin.x, origin.y, Math.max(2.5, origin.scale * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function renderStage(w, h) {
+    ctx.fillStyle = '#05060a';
+    ctx.fillRect(0, 0, w, h);
+
+    // Bühnenboden-Grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.lineWidth = 1;
-    for (let gx = -9; gx <= 9; gx += 1.5) {
-      const p1 = project(gx, 0, -5), p2 = project(gx, 0, 5);
+    for (let gx = -8; gx <= 8; gx += 2) {
+      const p1 = project3D(gx, 0, -4, w, h);
+      const p2 = project3D(gx, 0, 5, w, h);
       if (p1 && p2) {
-        ctx.strokeStyle = Math.abs(gx) === 9 ? 'rgba(61,255,200,0.35)' : 'rgba(90, 75, 165, 0.25)';
         ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
       }
     }
-    for (let gz = -5; gz <= 5; gz += 1.25) {
-      const p1 = project(-9, 0, gz), p2 = project(9, 0, gz);
+    for (let gz = -4; gz <= 5; gz += 1.5) {
+      const p1 = project3D(-8, 0, gz, w, h);
+      const p2 = project3D(8, 0, gz, w, h);
       if (p1 && p2) {
-        ctx.strokeStyle = Math.abs(gz) === 5 ? 'rgba(61,255,200,0.35)' : 'rgba(90, 75, 165, 0.25)';
         ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
       }
     }
 
-    const drawLine3D = (x1, y1, z1, x2, y2, z2, color, lw) => {
-      const a = project(x1, y1, z1), b = project(x2, y2, z2);
-      if (!a || !b) return;
-      ctx.strokeStyle = color; ctx.lineWidth = lw;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    };
-    drawLine3D(-7.4, 7.2, -2.2, 7.4, 7.2, -2.2, '#5c6282', 5);
-    drawLine3D(-7.4, 6.9, -2.2, 7.4, 6.9, -2.2, '#3c4059', 2);
-    drawLine3D(-7.4, 0, -2.2, -7.4, 7.2, -2.2, '#4d5270', 4);
-    drawLine3D( 7.4, 0, -2.2,  7.4, 7.2, -2.2, '#4d5270', 4);
-
-    for (let i = 0; i < 6; i++) {
-      const sp = project(((i / 5) * 2 - 1) * 5.2, 6.55, -2.15);
-      if (!sp) continue;
-      const on = !st.blackout && (isBlinder || (isStrobeOn && (i + frames) % 2 === 0));
-      ctx.fillStyle = on ? '#ffffff' : '#1e1e30';
-      const bw = 0.95 * sp.scale, bh = 0.16 * sp.scale;
-      ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, bw, bh);
+    // Traverse (Truss) zeichnen
+    const tL = project3D(-7.2, 5.55, -1.8, w, h);
+    const tR = project3D(7.2, 5.55, -1.8, w, h);
+    if (tL && tR) {
+      ctx.strokeStyle = 'rgba(180, 195, 220, 0.28)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(tL.x, tL.y); ctx.lineTo(tR.x, tR.y); ctx.stroke();
     }
 
-    let partAmp = 0;
-    if (songPart === 'IDLE')        partAmp = 0.0;
-    else if (songPart === 'BREAK')  partAmp = 0.45;
-    else if (songPart === 'BUILD')  partAmp = 0.75;
-    else if (songPart === 'GROOVE') partAmp = 0.90;
-    else if (songPart === 'DROP')   partAmp = 1.15;
-
-    movePhase += dt * (st.bpm / 60) * (Math.PI * 2 / 16);
-
+    // Additive Lichtkegel
+    ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const beatPulse = Math.pow(Math.max(0, 1 - beatPhase * 1.15), 1.6);
 
-    for (let i = 0; i < heads.length; i++) {
-      const h = heads[i];
-      const patVal = getBeatPatternValue(h.index, beatInBar);
-      const lampColor = h.isFloor ? st.col1 : st.col2;
+    topHeads.forEach(head => drawBeam(head, false, w, h));
+    floorHeads.forEach(head => drawBeam(head, true, w, h));
 
-      let targetDim = st.baseDimmer;
-      if (songPart !== 'IDLE') {
-        if (!h.isFloor) {
-          targetDim = st.baseDimmer + patVal * beatPulse * (songPart === 'DROP' ? 0.95 : 0.78);
-        } else {
-          if (songPart === 'BREAK') {
-            targetDim = st.baseDimmer * 0.35;
-          } else {
-            const floorPat = getBeatPatternValue(h.index, (beatInBar + 2) % 4);
-            targetDim = st.baseDimmer * 0.6 + floorPat * beatPulse * (songPart === 'DROP' ? 0.95 : 0.65);
-          }
-        }
-      }
+    // Strobe-Bars
+    strobeBars.forEach(bar => {
+      if (bar.dimmer <= 0.03) return;
+      const pL = project3D(bar.x - 0.65, bar.y, bar.z, w, h);
+      const pR = project3D(bar.x + 0.65, bar.y, bar.z, w, h);
+      if (!pL || !pR) return;
 
-      h.curDim += (Math.min(1.0, targetDim) - h.curDim) * st.fadeSpeed;
-
-      let targetPan = h.normX * st.panRange * 0.45;
-      let targetTilt = st.tiltBase;
-
-      if (songPart !== 'IDLE') {
-        const mode = st.moveMode === 'songpart'
-          ? (songPart === 'BREAK' ? 'sweep' : songPart === 'BUILD' ? 'fan' : songPart === 'DROP' ? 'cross' : 'fan')
-          : st.moveMode;
-
-        if (mode === 'sweep') {
-          targetPan  = Math.sin(movePhase) * st.panRange * partAmp;
-          targetTilt = st.tiltBase + Math.cos(movePhase) * 0.15;
-        } else if (mode === 'fan') {
-          const spread = 0.35 + (Math.sin(movePhase) * 0.5 + 0.5) * 0.65;
-          targetPan  = h.normX * st.panRange * spread * partAmp;
-          targetTilt = st.tiltBase + Math.cos(movePhase) * 0.22;
-        } else if (mode === 'cross') {
-          targetPan  = -h.normX * st.panRange * Math.sin(movePhase) * partAmp;
-          targetTilt = st.tiltBase + Math.cos(movePhase * 2 + (h.isFloor ? Math.PI : 0)) * 0.35;
-        } else if (mode === 'stat') {
-          targetPan  = h.normX * st.panRange * 0.45;
-          targetTilt = st.tiltBase;
-        }
-      }
-
-      h.curPan  += (targetPan  - h.curPan)  * 0.035;
-      h.curTilt += (targetTilt - h.curTilt) * 0.035;
-
-      const beamLen = 13.5;
-      const dirY = h.isFloor ? 1 : -1;
-      const dx = Math.sin(h.curPan) * beamLen;
-      const dy = dirY * Math.cos(h.curTilt) * beamLen;
-      const dz = Math.sin(h.curTilt) * beamLen * (h.isFloor ? -0.8 : 0.8);
-
-      const pStart = project(h.x, h.y, h.z);
-      const pEnd   = project(h.x + dx, h.y + dy, h.z + dz);
-      if (!pStart || !pEnd) continue;
-
-      let alpha = h.curDim * st.fogOpacity * 0.9;
-      let activeCol = lampColor;
-      if (st.blackout || (st.manualStrobe && !isStrobeOn)) alpha = 0;
-      else if (isBlinder || isStrobeOn) { alpha = 0.88; activeCol = '#ffffff'; }
-
-      if (alpha > 0.01) {
-        const endSpread = (0.75 + h.curDim * 0.45) * st.beamWidth * pEnd.scale;
-        const startSpread = 0.14 * pStart.scale;
-        const ang = Math.atan2(pEnd.y - pStart.y, pEnd.x - pStart.x) + Math.PI / 2;
-        const ox1 = Math.cos(ang) * startSpread, oy1 = Math.sin(ang) * startSpread;
-        const ox2 = Math.cos(ang) * endSpread,   oy2 = Math.sin(ang) * endSpread;
-
-        const grad = ctx.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
-        grad.addColorStop(0, hexToRgba(activeCol, Math.min(0.95, alpha * 1.3)));
-        grad.addColorStop(0.65, hexToRgba(activeCol, alpha * 0.35));
-        grad.addColorStop(1, hexToRgba(activeCol, 0));
-
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(pStart.x - ox1, pStart.y - oy1);
-        ctx.lineTo(pStart.x + ox1, pStart.y + oy1);
-        ctx.lineTo(pEnd.x + ox2, pEnd.y + oy2);
-        ctx.lineTo(pEnd.x - ox2, pEnd.y - oy2);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      const lensR = Math.max(3, 0.18 * pStart.scale);
-      ctx.fillStyle = alpha > 0.02 ? activeCol : '#222238';
+      ctx.strokeStyle = `rgba(255, 255, 255, ${bar.dimmer})`;
+      ctx.lineWidth = Math.max(4, pL.scale * 0.14);
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(pStart.x, pStart.y, lensR, 0, Math.PI * 2);
+      ctx.moveTo(pL.x, pL.y);
+      ctx.lineTo(pR.x, pR.y);
+      ctx.stroke();
+
+      const midX = (pL.x + pR.x) * 0.5;
+      const midY = (pL.y + pR.y) * 0.5;
+      const rad = Math.max(40, pL.scale * 1.4);
+      const glow = ctx.createRadialGradient(midX, midY, 2, midX, midY, rad);
+      glow.addColorStop(0, `rgba(255, 255, 255, ${bar.dimmer * 0.65})`);
+      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(midX, midY, rad, 0, Math.PI * 2);
       ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
+  // --- Haupt-Loop ---
+  let lastFrame = performance.now() / 1000;
+  function loop() {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, Math.max(0.001, now - lastFrame));
+    lastFrame = now;
+
+    if (autoCam) {
+      camYaw = Math.sin(now * 0.22) * 0.26;
+      camPitch = 0.15 + Math.cos(now * 0.17) * 0.05;
     }
 
-    ctx.globalCompositeOperation = 'source-over';
+    updateAudioAnalysis(now, dt);
+    updateFixtures(now, dt);
+    renderStage(window.innerWidth, window.innerHeight);
+
+    requestAnimationFrame(loop);
   }
-  requestAnimationFrame(render);
-
-  // --- UI BINDINGS ---
-  document.getElementById('btn-sync1').onclick = () => {
-    beatPhase = 0;
-    beatCount = 0;
-  };
-
-  document.getElementById('bpm-range').onchange = e => {
-    const [mn, mx] = e.target.value.split('-').map(Number);
-    st.bpmMin = mn;
-    st.bpmMax = mx;
-    detectLiveBpm(performance.now());
-  };
-
-  const palSel = document.getElementById('pal-sel');
-  const c1El = document.getElementById('c1'), c2El = document.getElementById('c2');
-  const syncCols = () => { c1El.value = st.col1; c2El.value = st.col2; };
-  syncCols();
-
-  palSel.onchange = () => {
-    if (palSel.value === 'custom') return;
-    [st.col1, st.col2] = PALETTES[Number(palSel.value)];
-    syncCols();
-  };
-  c1El.oninput = () => { st.col1 = c1El.value; palSel.value = 'custom'; };
-  c2El.oninput = () => { st.col2 = c2El.value; palSel.value = 'custom'; };
-  document.getElementById('b-swap-col').onclick = () => { [st.col1, st.col2] = [st.col2, st.col1]; palSel.value = 'custom'; syncCols(); };
-  document.getElementById('b-rand-col').onclick = () => {
-    const rh = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
-    st.col1 = rh(); st.col2 = rh(); palSel.value = 'custom'; syncCols();
-  };
-
-  document.querySelectorAll('#chase-btns button').forEach(b => {
-    b.onclick = () => {
-      st.chaserMode = b.dataset.ch;
-      document.querySelectorAll('#chase-btns button').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-    };
-  });
-
-  document.querySelectorAll('#move-btns button').forEach(b => {
-    b.onclick = () => {
-      st.moveMode = b.dataset.mv;
-      document.querySelectorAll('#move-btns button').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-    };
-  });
-
-  const bind = (id, key, vid) => {
-    const el = document.getElementById(id), vl = document.getElementById(vid);
-    el.oninput = () => { st[key] = parseFloat(el.value); vl.textContent = st[key].toFixed(2).replace(/\.00$/, '.0'); };
-  };
-  bind('s-base', 'baseDimmer', 'v-base');
-  bind('s-fade', 'fadeSpeed', 'v-fade');
-  bind('s-gate', 'gate', 'v-gate');
-  bind('s-gain', 'masterGain', 'v-gain');
-  bind('s-pan',  'panRange', 'v-pan');
-  bind('s-tilt', 'tiltBase', 'v-tilt');
-  bind('s-beam', 'beamWidth', 'v-beam');
-  bind('s-fog',  'fogOpacity', 'v-fog');
-
-  const bl = document.getElementById('b-blinder');
-  bl.onmousedown = () => st.blinder = true;
-  bl.onmouseup = bl.onmouseleave = () => st.blinder = false;
-  bl.ontouchstart = e => { e.preventDefault(); st.blinder = true; };
-  bl.ontouchend = () => st.blinder = false;
-
-  const tog = (id, key) => {
-    const b = document.getElementById(id);
-    b.onclick = () => { st[key] = !st[key]; b.classList.toggle('fx-on', st[key]); };
-  };
-  tog('b-strobe', 'manualStrobe');
-  tog('b-blackout', 'blackout');
-  tog('b-drop-fx', 'dropBlinder');
-  tog('btn-cam-auto', 'autoCam');
-
-  document.getElementById('btn-cam-reset').onclick = () => {
-    st.autoCam = false; document.getElementById('btn-cam-auto').classList.remove('fx-on');
-    cam.yaw = 0; cam.pitch = 0.22; cam.dist = 16.5;
-  };
-  document.getElementById('btn-ui').onclick = () => document.getElementById('desk').classList.toggle('hidden');
-
-  window.addEventListener('keydown', e => {
-    if (e.code === 'Space') { e.preventDefault(); st.blinder = true; bl.classList.add('pressed'); }
-    if (e.key.toLowerCase() === 'h') document.getElementById('btn-ui').click();
-    if (e.key.toLowerCase() === 's') document.getElementById('b-strobe').click();
-    if (e.key.toLowerCase() === 'b') document.getElementById('b-blackout').click();
-  });
-  window.addEventListener('keyup', e => {
-    if (e.code === 'Space') { st.blinder = false; bl.classList.remove('pressed'); }
-  });
+  requestAnimationFrame(loop);
 })();
 </script>
 </body>
